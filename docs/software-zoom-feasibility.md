@@ -1,0 +1,64 @@
+# Original-camera software zoom: prototype results
+
+The crop/zoom component works in an isolated native test harness. **Software zoom has not been enabled in the physical camera pipeline.** Receiving apps still get the original camera image. This is an experimental implementation, not a completed zoom-enabled release or a cropped-preview workaround.
+
+## Implemented
+
+- Native C++ Device MFT DLL, activated by a COM class factory, with the required camera-transform, event, control, allocator, shutdown, and real-time interfaces.
+- 1×–4× CPU crop/rescale for NV12, YUY2, and RGB32/BGRA. Position uses normalized horizontal and vertical values from 0 to 1. At 1×, the original sample passes through unchanged. Reset restores the full frame.
+- Matching output dimensions, sample timestamps, duration, flags, and sample attributes. Even crop boundaries preserve chroma alignment. This prototype uses nearest-neighbour sampling; it does not recover image detail lost through enlargement.
+- Stream IDs and upstream attributes/types are retained. Non-camera controls are forwarded upstream. Type/state negotiation uses Device Transform Manager events. Each stream holds at most one output sample; flush and shutdown discard queued samples.
+- Device-scoped KS control contract shared by the native extension and C# app. The companion uses the existing Windows camera access path rather than a global pipe or writable shared file.
+- A visible software-zoom slider, preview drag positioning, full-frame reset, extension detection, state readback, per-camera preferences, and Windows custom-control default persistence. Without the extension, the controls are disabled and explain why. Windows default persistence for this custom property remains unverified on a live installed extension.
+- A device-specific extension INF draft that appends CameraDock after the existing components, plus read-only inventory and preflight scripts. No script installs it or changes the live chain.
+
+## Findings on the target laptop
+
+| Item | Observed result |
+| --- | --- |
+| Camera | USB `VID_04F2&PID_B7B8&MI_00`, Integrated Camera |
+| Driver | SunplusIT 5.0.18.267, using the `usbvideo` service |
+| Windows | Build 26200 |
+| Processing chain | Microsoft platform DMFT → SunplusIT DMFT → Lenovo `LnvDmft64.dll` |
+| Chain coverage | The same three entries occur on the video-camera, video, and capture interfaces |
+| Formats | NV12 up to 1280×720 at 30 fps; YUY2 up to 1280×720 at 10 fps, with smaller formats also available |
+| Current CameraDock extension | Not present |
+| Available private code-signing identities | None found in the current user's certificate store |
+
+The earlier class-key inspection missed the OEM chain because its registration is on the **device interfaces**. The new inventory examines those locations. The extension draft retains all three existing entries and adds a fourth; the preflight refuses a different device, base-driver version, or chain.
+
+Windows 11 22H2 and later support up to four chained DMFTs. Windows 24H2 and later require the newer device COM registration directives used in the draft, so the extension package targets build 26100 and later. These are platform mechanisms intended for device-specific camera processing, not a universal installer for every webcam. [Device MFT design](https://learn.microsoft.com/en-us/windows-hardware/drivers/stream/dmft-design), [AddComServer](https://learn.microsoft.com/en-us/windows-hardware/drivers/install/inf-addcomserver-directive).
+
+## Validation completed
+
+Run these from the repository root:
+
+```powershell
+.\scripts\build-native.ps1
+.\.tools\dotnet\dotnet.exe run --project tests/CameraDock.Checks -c Release
+.\.tools\dotnet\dotnet.exe run --project tests/CameraDock.UiChecks -c Release -p:Platform=x64
+.\scripts\inspect-camera-driver.ps1
+.\scripts\driver-preflight.ps1
+```
+
+The native harness loads the actual DLL without registering it. It checks identity, 2× center crop, 4× edge crop, reset, invalid settings and buffer sizes, chroma pairing, COM activation and interfaces, non-contiguous stream IDs, input-state negotiation, sample metadata, backpressure, OEM property forwarding, flush, shutdown, and COM object cleanup. It also processes NV12 through a padded Windows 2D buffer and YUY2 through a linear buffer using the actual DLL.
+
+The measured 1280×720 NV12 kernel time was approximately **2.5 ms/frame** on this laptop. This excludes capture, scheduling, copying by the surrounding stack, and presentation; it is not an end-to-end frame-rate guarantee.
+
+Eight managed checks cover native wire contracts, range handling, and invalid data. Eight UI scenarios cover unsupported controls, access errors, device switching, rejected writes, reset, preview release, extension detection, software-zoom readback, per-camera persistence, and disconnection. The UI's installed-extension path uses fake devices; it does not establish live driver compatibility.
+
+Real-camera diagnostics confirmed the formats above, received a live preview frame, closed the preview, and reopened the device successfully. They did **not** run the new DLL inside that camera's pipeline or save camera images. Logs and device inventory are under ignored `artifacts/` files.
+
+## Gates still open
+
+The current preflight reports an unsigned native DLL, a missing signed catalog, and no recorded WDK INF/catalog validation. Driver staging validates a catalog covering the package; an ordinary unsigned application installer does not supply that trust. The required binary signing level must also be established for this camera's secure-capture configuration. A certificate alone would not prove the extension works. [Driver package components](https://learn.microsoft.com/en-us/windows-hardware/drivers/install/components-of-a-driver-package), [driver signing options](https://learn.microsoft.com/en-us/windows-hardware/drivers/dashboard/driver-signing-offerings).
+
+Before live installation or public distribution:
+
+1. Validate the INF and package with current WDK tools; confirm device-isolated COM registration and compatible signing for the hosting process. Produce the signed DLL/catalog package and verify catalog membership.
+2. In an isolated Windows test environment, snapshot the base package, exact interface registry values and types, and device configuration. Test install and removal of only the CameraDock extension. Establish whether removal restores the original chain automatically; if not, validate reapplying the original base package and restoring the saved values. Do not assume uninstall alone restores OEM registry values.
+3. Validate physical-camera loading, restarts, resolution changes, multiple streams, Windows Camera, and browser capture. Both receiving apps must select the **original camera identity** and show the changed field of view. Preview-only cropping is not a pass.
+4. Verify live default persistence, active-session control, concurrent access, sleep/resume, and disconnect recovery. Test rendering quality and end-to-end performance across the exposed formats.
+5. Verify rollback restores all three OEM/Microsoft components and the original feed, then record evidence in `driver/validation.json`. Only then remove the release gate and build a replacement installer.
+
+No live driver registration, driver installation, camera restart, boot-policy change, or security-setting change was performed for this prototype. The installed/public v1.0.0 application was not replaced. Exam-app compatibility is untested and cannot be inferred from retaining the camera's name or identity.

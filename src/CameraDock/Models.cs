@@ -14,7 +14,7 @@ public record ControlRange(bool Supported, double Minimum = 0, double Maximum = 
     }
 }
 public record BlurState(bool Supported, bool Enabled, ulong Flags = 0, ulong Capabilities = 0);
-public record CameraState(BlurState Blur, ControlRange Zoom, ControlRange Pan, ControlRange Tilt);
+public record CameraState(BlurState Blur, ControlRange Zoom, ControlRange Pan, ControlRange Tilt, SoftwareCrop? SoftwareCrop = null);
 public record MicrophoneState(string Description, string[] Effects, bool NoiseSuppressionReported);
 
 // Wire format from ksmedia.h, not a software image effect.

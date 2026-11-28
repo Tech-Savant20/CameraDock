@@ -1,12 +1,16 @@
 #ifndef AppVersion
   #define AppVersion "1.0.0"
 #endif
+#ifndef AppFileVersion
+  #define AppFileVersion "1.0.0.0"
+#endif
 #define RepoURL "https://github.com/Tech-Savant20/CameraDock"
 
 [Setup]
 AppId={{AAACB7F7-A258-4DC2-A53A-44ED34E84BA4}
 AppName=CameraDock
 AppVersion={#AppVersion}
+VersionInfoVersion={#AppFileVersion}
 AppPublisher=Tech-Savant20
 AppPublisherURL={#RepoURL}
 AppSupportURL={#RepoURL}/issues

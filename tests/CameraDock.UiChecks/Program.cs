@@ -42,6 +42,7 @@ internal static class Program
             await window.ShowPanel();
             Assert(camera.Writes == 0, "Opening the panel changed device settings.");
             Assert(!Control<CheckBox>("BlurToggle").IsEnabled, "Unsupported blur was enabled.");
+            Assert(!Control<Slider>("SoftwareZoom").IsEnabled && Control<TextBlock>("SoftwareZoomDescription").Text.Contains("extension"), "Missing extension was not explained.");
             Assert(Control<StackPanel>("FramingControls").Visibility == Visibility.Collapsed, "Unsupported framing was shown.");
             Console.WriteLine("PASS Opening panel probes capabilities without writes");
 
@@ -81,6 +82,23 @@ internal static class Program
             Assert(!camera.PreviewActive && !window.IsVisible, "Hiding the tray panel did not release the preview.");
             Console.WriteLine("PASS Reset and hiding the panel release resources correctly");
 
+            camera.CropEnabled = true;
+            await window.ShowPanel();
+            Assert(Control<Slider>("SoftwareZoom").IsEnabled, "Installed extension did not enable software zoom.");
+            Control<Slider>("SoftwareZoom").Value = 2;
+            await Task.Delay(300); await Idle();
+            Assert(camera.Crop.Zoom == 2 && Control<Slider>("SoftwareZoom").Value == 2, "Software zoom was not applied and read back.");
+            camera.RejectWrite = true;
+            Control<Slider>("SoftwareZoom").Value = 3;
+            await Task.Delay(300); await Idle();
+            Assert(Control<Slider>("SoftwareZoom").Value == 2, "Rejected crop was displayed as applied.");
+            camera.RejectWrite = false;
+            Console.WriteLine("PASS Extension detection and software zoom readback recover failed writes");
+            Click("ResetSoftwareZoom"); await Idle();
+            Assert(camera.Crop == new SoftwareCrop(), "Software reset did not restore the full frame and center.");
+            Assert(File.ReadAllText(path).Contains("Crops"), "Per-camera crop preference was not saved.");
+            Console.WriteLine("PASS Software reset and per-camera persistence");
+
             camera.DevicesPresent = false;
             await window.ShowPanel();
             Assert(!Control<Button>("PreviewButton").IsEnabled, "Disconnected camera still offers preview.");
@@ -96,7 +114,7 @@ internal static class Program
             string directory = Path.GetDirectoryName(path)!;
             if (Directory.Exists(directory)) Directory.Delete(directory);
         }
-        Console.WriteLine("6 UI checks passed.");
+        Console.WriteLine("8 UI checks passed.");
     }
 
     private static async Task Wait(Func<bool> done)
@@ -120,6 +138,8 @@ internal sealed class FakeMicrophone : IMicrophoneService
 internal sealed class FakeCamera : ICameraService
 {
     public bool DevicesPresent = true, PreviewActive, Blur, RejectWrite;
+    public bool CropEnabled;
+    public SoftwareCrop Crop = new();
     public double ZoomValue = 1;
     public int Writes;
     public Exception? ReadError;
@@ -130,7 +150,7 @@ internal sealed class FakeCamera : ICameraService
     {
         if (ReadError != null) throw ReadError;
         bool supported = id == "supported";
-        return Task.FromResult(new CameraState(new(supported, Blur), new(supported, 1, 30, 1, 1, ZoomValue), new(supported, -90, 90, 5), new(false)));
+        return Task.FromResult(new CameraState(new(supported, Blur), new(supported, 1, 30, 1, 1, ZoomValue), new(supported, -90, 90, 5), new(false), CropEnabled && supported ? Crop : null));
     }
     public Task SetBlurAsync(string id, bool enabled)
     {
@@ -138,6 +158,7 @@ internal sealed class FakeCamera : ICameraService
         Writes++; Blur = enabled; return Task.CompletedTask;
     }
     public Task SetControlAsync(string id, string control, double value) { Writes++; ZoomValue = value; return Task.CompletedTask; }
+    public Task SetSoftwareCropAsync(string id, SoftwareCrop crop) { if (RejectWrite) throw new InvalidOperationException("Driver rejected crop."); Writes++; Crop = crop; return Task.CompletedTask; }
     public Task ResetFramingAsync(string id) { Writes++; ZoomValue = 1; return Task.CompletedTask; }
     public Task StartPreviewAsync(string id) { PreviewActive = true; return Task.CompletedTask; }
     public Task StopPreviewAsync() { PreviewActive = false; return Task.CompletedTask; }

@@ -1,5 +1,7 @@
 # CameraDock
 
+**Development branch: software crop/zoom prototype.** The released v1.0.0 installer below does not provide software zoom. This branch adds a native processing component and tray controls, but the component is **not installed in the physical camera pipeline**. See the [feasibility report](docs/software-zoom-feasibility.md) for tested behavior and the signing/integration blockers. No zoom-enabled replacement release has been published.
+
 A small Windows 11 system tray panel for your existing webcam and microphone. Click the mint camera icon beside the clock to open it. Windows may initially put the icon under the tray's **^** menu.
 
 **[Download the Windows installer](https://github.com/Tech-Savant20/CameraDock/releases/latest/download/CameraDock-Setup-1.0.0-win-x64.exe)** · [All releases and portable ZIP](https://github.com/Tech-Savant20/CameraDock/releases/latest)
@@ -44,7 +46,9 @@ Install the .NET 10 SDK, then run from the repository root:
 .\scripts\build.ps1 -Installer
 ```
 
-The script prefers a project-local SDK at `.tools\dotnet` if present. It runs seven camera property/range checks and six UI integration scenarios, then publishes the self-contained app and builds the EXE installer. It bootstraps a pinned, checksum-verified Inno Setup compiler if needed. Use `-Publish` instead for just the portable app and ZIP. Outputs are in `artifacts`, with SHA-256 hashes for release assets.
+The script prefers a project-local SDK at `.tools\dotnet` if present. It runs eight camera property/range checks and eight UI integration scenarios, then publishes the self-contained app and builds the EXE installer. It bootstraps a pinned, checksum-verified Inno Setup compiler if needed. Use `-Publish` instead for just the portable app and ZIP. Outputs are in `artifacts`, with SHA-256 hashes for release assets.
+
+For the experimental native crop component, install Visual Studio C++ Build Tools and the Windows SDK, then run `scripts/build-native.ps1`. Its harness loads the DLL directly into its own test process; it does not register COM components or modify a camera driver. Run `scripts/inspect-camera-driver.ps1` and `scripts/driver-preflight.ps1` for read-only feasibility checks. The extension INF is an unvalidated source package, not an installable release. The release workflow is gated until signed live-camera integration and rollback are validated.
 
 GitHub Actions tests builds on pushes and pull requests. To publish a future release, update the project version, release notes, and download filename, then push a matching `v` tag (for example `v1.0.1`). The release workflow builds and uploads the installer, portable ZIP, and checksums.
 

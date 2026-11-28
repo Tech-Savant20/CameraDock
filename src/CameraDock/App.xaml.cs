@@ -29,7 +29,9 @@ public partial class App : System.Windows.Application
             Shutdown();
             return;
         }
-        instance = new Mutex(true, "Local\\CameraDock-" + Environment.UserName, out bool first);
+        bool smoke = e.Args.Contains("--smoke-test");
+        bool first = true;
+        if (!smoke) instance = new Mutex(true, "Local\\CameraDock-" + Environment.UserName, out first);
         if (!first)
         {
             PostMessage(new nint(0xffff), ShowMessage, 0, 0);
@@ -123,7 +125,8 @@ public partial class App : System.Windows.Application
                         catch (Exception ex) { previewCheck = "FAILED: " + CameraDock.MainWindow.FriendlyError(ex); }
                         finally { camera.FrameReady -= OnFrame; await camera.StopPreviewAsync(); }
                     }
-                    cameraResults.Add(new { device.Name, State = state, SavedBlurFlags = savedFlags, DefaultSettingsApi = "Read succeeded", PreviewCheck = previewCheck });
+                    object? formats = args.Contains("--inspect-formats") ? await camera.InspectFormatsAsync(device.Id) : null;
+                    cameraResults.Add(new { device.Name, State = state, SavedBlurFlags = savedFlags, DefaultSettingsApi = "Read succeeded", PreviewCheck = previewCheck, Formats = formats });
                 }
                 catch (Exception ex) { cameraResults.Add(new { device.Name, Error = CameraDock.MainWindow.FriendlyError(ex) }); }
             }

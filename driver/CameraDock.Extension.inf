@@ -1,0 +1,63 @@
+; Device-specific experimental package SOURCE. Not signed or installation-tested.
+; Do not ship or install before WDK validation, signing, and rollback testing.
+[Version]
+Signature="$WINDOWS NT$"
+Class=Extension
+ClassGuid={e2f84ce7-8efa-411c-aa69-97454ca4cb57}
+ExtensionId={230ec79f-f73b-469d-9d6e-47117dd92abf}
+Provider=%Provider%
+DriverVer=11/28/2026,0.2.0.0
+CatalogFile=CameraDock.Extension.cat
+PnpLockdown=1
+
+[Manufacturer]
+%Provider%=Models,NTamd64.10.0...26100
+
+[Models.NTamd64.10.0...26100]
+%DeviceDescription%=CameraDock,USB\VID_04F2&PID_B7B8&MI_00
+
+[CameraDock.NT]
+CopyFiles=Transform.Copy
+
+[DestinationDirs]
+Transform.Copy=13
+
+[SourceDisksNames]
+1=%DiskName%,,,
+
+[SourceDisksFiles]
+CameraDock.Transform.dll=1
+
+[Transform.Copy]
+CameraDock.Transform.dll
+
+[CameraDock.NT.Interfaces]
+AddInterface={E5323777-F976-4F5B-9B55-B94699C46E44},GLOBAL,CameraDock.Interface
+AddInterface={6994AD05-93EF-11D0-A3CC-00A0C9223196},GLOBAL,CameraDock.Interface
+AddInterface={65E8773D-8F56-11D0-A3B9-00A0C9223196},GLOBAL,CameraDock.Interface
+
+[CameraDock.Interface]
+AddReg=CameraDock.Chain
+
+[CameraDock.Chain]
+; Preserve the exact Microsoft, SunplusIT, Lenovo order found on the target PC.
+; The preflight refuses other chains. Never replace the existing three entries.
+HKR,,CameraDeviceMftCLSIDChain,0x00010000,"{3D096DDE-8971-4AD5-98F9-C74F56492630}","{55DF2DA5-6817-486F-933B-2324858CAE30}","{D8AF2BBF-356C-4079-AEA7-2D80D7904E8E}","{26677DD4-C577-4F7A-851E-87D19AD9D178}"
+
+[CameraDock.NT.COM]
+AddComServer=CameraDock.Transform,,CameraDock.ComServer
+
+[CameraDock.ComServer]
+ServerType=1
+ServerBinary=%13%\CameraDock.Transform.dll
+AddComClass={26677DD4-C577-4F7A-851E-87D19AD9D178},,CameraDock.ComClass
+
+[CameraDock.ComClass]
+ThreadingModel=Both
+Description=%TransformDescription%
+
+[Strings]
+Provider="CameraDock"
+DeviceDescription="CameraDock experimental software crop extension"
+TransformDescription="CameraDock Software Crop Device MFT"
+DiskName="CameraDock prototype package"

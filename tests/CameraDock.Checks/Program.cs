@@ -71,4 +71,20 @@ Check("Malformed driver responses are rejected", () =>
     bytes[0] = 1; bytes[8] = 80;
     Throws<InvalidDataException>(() => CameraProperty.ReadBlur(bytes));
 });
+Check("Software crop wire contract and boundaries", () =>
+{
+    var crop = new SoftwareCrop(4, 0, 1);
+    byte[] data = crop.ToBytes();
+    Equal(24, data.Length);
+    Equal(1u, BinaryPrimitives.ReadUInt32LittleEndian(data));
+    Equal(24u, BinaryPrimitives.ReadUInt32LittleEndian(data.AsSpan(4)));
+    Equal(4f, BinaryPrimitives.ReadSingleLittleEndian(data.AsSpan(8)));
+    Equal(crop, SoftwareCrop.FromBytes(data));
+    Throws<ArgumentOutOfRangeException>(() => new SoftwareCrop(float.NaN).ToBytes());
+    Throws<ArgumentOutOfRangeException>(() => new SoftwareCrop(.9f).ToBytes());
+    Throws<ArgumentOutOfRangeException>(() => new SoftwareCrop(2, -1).ToBytes());
+    Throws<InvalidDataException>(() => SoftwareCrop.FromBytes(new byte[24]));
+    data[20] = 1;
+    Throws<InvalidDataException>(() => SoftwareCrop.FromBytes(data));
+});
 Console.WriteLine($"{passed} checks passed.");

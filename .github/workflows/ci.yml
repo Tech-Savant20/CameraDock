@@ -13,6 +13,10 @@ jobs:
       - uses: actions/setup-dotnet@v6.1.0
         with:
           dotnet-version: '10.0.x'
+      # The user-mode DLL is tested in process without registration or driver changes.
+      - name: Native crop and Device MFT harness
+        shell: pwsh
+        run: ./scripts/build-native.ps1
       - name: Test and build installer
         shell: pwsh
         run: ./scripts/build.ps1 -Installer
