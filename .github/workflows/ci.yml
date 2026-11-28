@@ -17,6 +17,9 @@ jobs:
       - name: Native crop and Device MFT harness
         shell: pwsh
         run: ./scripts/build-native.ps1
+      - name: Validate camera extension package with the WDK
+        shell: pwsh
+        run: ./scripts/test-driver-package.ps1
       - name: Test and build installer
         shell: pwsh
         run: ./scripts/build.ps1 -Installer
@@ -30,3 +33,7 @@ jobs:
             artifacts/CameraDock-Setup-*-win-x64.exe
             artifacts/CameraDock-win-x64.zip
             artifacts/SHA256SUMS.txt
+            artifacts/driver/wdk-validation.json
+            artifacts/infverif-*.log
+            artifacts/inf2cat.log
+            artifacts/native/checks.txt

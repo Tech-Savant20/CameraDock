@@ -1,6 +1,6 @@
 # Original-camera software zoom: prototype results
 
-The crop/zoom component works in an isolated native test harness. **Software zoom has not been enabled in the physical camera pipeline.** Receiving apps still get the original camera image. This is an experimental implementation, not a completed zoom-enabled release or a cropped-preview workaround.
+The crop/zoom component works in an isolated native test harness, and its package now passes the WDK INF and catalog-generation checks. **Software zoom has not been enabled in the physical camera pipeline.** Receiving apps still get the original camera image. This is an experimental implementation, not a completed zoom-enabled release or a cropped-preview workaround.
 
 ## Implemented
 
@@ -10,7 +10,7 @@ The crop/zoom component works in an isolated native test harness. **Software zoo
 - Stream IDs and upstream attributes/types are retained. Non-camera controls are forwarded upstream. Type/state negotiation uses Device Transform Manager events. Each stream holds at most one output sample; flush and shutdown discard queued samples.
 - Device-scoped KS control contract shared by the native extension and C# app. The companion uses the existing Windows camera access path rather than a global pipe or writable shared file.
 - A visible software-zoom slider, preview drag positioning, full-frame reset, extension detection, state readback, per-camera preferences, and Windows custom-control default persistence. Without the extension, the controls are disabled and explain why. Windows default persistence for this custom property remains unverified on a live installed extension.
-- A device-specific extension INF draft that appends CameraDock after the existing components, plus read-only inventory and preflight scripts. No script installs it or changes the live chain.
+- A device-specific extension INF that appends CameraDock after the existing components, plus read-only inventory and preflight scripts. The INF passes the WDK checks; live installation remains untested. No script installs it or changes the live chain.
 
 ## Findings on the target laptop
 
@@ -35,6 +35,7 @@ Run these from the repository root:
 
 ```powershell
 .\scripts\build-native.ps1
+.\scripts\test-driver-package.ps1
 .\.tools\dotnet\dotnet.exe run --project tests/CameraDock.Checks -c Release
 .\.tools\dotnet\dotnet.exe run --project tests/CameraDock.UiChecks -c Release -p:Platform=x64
 .\scripts\inspect-camera-driver.ps1
@@ -51,11 +52,25 @@ Real-camera diagnostics confirmed the formats above, received a live preview fra
 
 ## Gates still open
 
-The current preflight reports an unsigned native DLL, a missing signed catalog, and no recorded WDK INF/catalog validation. Driver staging validates a catalog covering the package; an ordinary unsigned application installer does not supply that trust. The required binary signing level must also be established for this camera's secure-capture configuration. A certificate alone would not prove the extension works. [Driver package components](https://learn.microsoft.com/en-us/windows-hardware/drivers/install/components-of-a-driver-package), [driver signing options](https://learn.microsoft.com/en-us/windows-hardware/drivers/dashboard/driver-signing-offerings).
+On 2026-11-29, Microsoft WDK package **10.0.26100.6584** was obtained from NuGet and verified with `dotnet nuget verify --all`. A checksum-pinned bootstrap now makes the checks repeatable without installing the WDK system-wide.
+
+| Package test | Result |
+| --- | --- |
+| `InfVerif /w /v` (Windows Driver INF rules) | Passed |
+| `InfVerif /h /v` (signature-requirements INF rules) | Passed; this is not WHQL certification |
+| `Inf2Cat /os:10_GE_X64,10_25H2_X64` | Passed with no errors or warnings; generated a catalog for Windows 11 24H2 and 25H2 |
+| Evidence matches current INF, DLL, catalog hashes | Passed |
+| Changed-catalog negative test | Passed: stale evidence was rejected |
+| Native harness rerun | Passed; 720p NV12 kernel approximately 3.5 ms/frame during this run |
+| Real-camera preview, close, and reopen | Passed; CameraDock extension still absent |
+
+The logs and hash-bound evidence are in `artifacts/infverif-windows.log`, `artifacts/infverif-signing.log`, `artifacts/inf2cat.log`, and `artifacts/driver/wdk-validation.json`. The source summary in `driver/validation.json` is descriptive; the preflight checks the actual evidence and current file hashes. GitHub CI also runs these package checks.
+
+The catalog and native DLL remain **unsigned**. The current session is not elevated, no usable current-user code-signing identity was found, and no isolated Windows driver test environment is configured for this task. Consequently, signed installation, physical-pipeline loading, cross-application zoom, and rollback could not be tested. Catalog generation does not sign a package or establish that Windows will load it. The required binary signing level must also be established for this camera's secure-capture configuration. [Driver package components](https://learn.microsoft.com/en-us/windows-hardware/drivers/install/components-of-a-driver-package), [driver signing options](https://learn.microsoft.com/en-us/windows-hardware/drivers/dashboard/driver-signing-offerings).
 
 Before live installation or public distribution:
 
-1. Validate the INF and package with current WDK tools; confirm device-isolated COM registration and compatible signing for the hosting process. Produce the signed DLL/catalog package and verify catalog membership.
+1. With the INF/catalog checks now passing, confirm device-isolated COM registration and compatible signing for the hosting process. Produce the signed DLL/catalog package and verify its trusted signature and catalog membership.
 2. In an isolated Windows test environment, snapshot the base package, exact interface registry values and types, and device configuration. Test install and removal of only the CameraDock extension. Establish whether removal restores the original chain automatically; if not, validate reapplying the original base package and restoring the saved values. Do not assume uninstall alone restores OEM registry values.
 3. Validate physical-camera loading, restarts, resolution changes, multiple streams, Windows Camera, and browser capture. Both receiving apps must select the **original camera identity** and show the changed field of view. Preview-only cropping is not a pass.
 4. Verify live default persistence, active-session control, concurrent access, sleep/resume, and disconnect recovery. Test rendering quality and end-to-end performance across the exposed formats.

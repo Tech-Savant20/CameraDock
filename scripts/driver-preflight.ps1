@@ -21,9 +21,23 @@ foreach ($taskName in @('CameraDock.Transform.dll','CameraDock.Extension.cat')) 
     if (-not (Test-Path -LiteralPath $taskPath)) { $taskIssues.Add("Missing $taskName."); continue }
     if ((Get-AuthenticodeSignature -LiteralPath $taskPath).Status -ne 'Valid') { $taskIssues.Add("$taskName does not have a trusted signature.") }
 }
-if (-not (Test-Path -LiteralPath (Join-Path $PackageDirectory 'wdk-validation.json'))) { $taskIssues.Add('WDK INF/catalog validation and package membership verification have not been recorded.') }
+$taskValidationValid = $false
+$taskValidationPath = Join-Path $PackageDirectory 'wdk-validation.json'
+if (Test-Path -LiteralPath $taskValidationPath) {
+    try {
+        $taskValidation = Get-Content -LiteralPath $taskValidationPath -Raw | ConvertFrom-Json
+        $taskValidationValid = $taskValidation.SchemaVersion -eq 1 -and $taskValidation.PackageChecksPassed -eq $true -and $taskValidation.InfVerifWindowsExitCode -eq 0 -and $taskValidation.InfVerifSigningExitCode -eq 0 -and $taskValidation.Inf2CatExitCode -eq 0 -and @($taskValidation.Files).Count -eq 3
+        foreach ($taskName in @('CameraDock.Extension.inf','CameraDock.Transform.dll','CameraDock.Extension.cat')) {
+            $taskEntry = @($taskValidation.Files | Where-Object { $_.Name -eq $taskName })
+            $taskPath = Join-Path $PackageDirectory $taskName
+            if ($taskEntry.Count -ne 1 -or -not (Test-Path -LiteralPath $taskPath)) { $taskValidationValid=$false; continue }
+            if ((Get-FileHash -LiteralPath $taskPath -Algorithm SHA256).Hash -ine $taskEntry[0].Sha256) { $taskValidationValid=$false }
+        }
+    } catch { $taskValidationValid=$false }
+}
+if (-not $taskValidationValid) { $taskIssues.Add('WDK validation evidence is missing, failed, or does not match the current INF, DLL, and catalog.') }
 $taskIssues.Add('Live installation is not enabled in this prototype. A signed-package installation and rollback procedure must first be validated on an isolated test system.')
-$taskResult = [pscustomobject]@{ ReadyForLiveInstall=$false; Issues=@($taskIssues); DriverChanged=$false }
+$taskResult = [pscustomobject]@{ ReadyForLiveInstall=$false; PackageChecksPassed=$taskValidationValid; Issues=@($taskIssues); DriverChanged=$false }
 $taskResult | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $taskRoot 'artifacts\driver-preflight.json') -Encoding UTF8
 $taskResult | ConvertTo-Json -Depth 4
 # This is a read-only feasibility gate, not an installer. It never invokes pnputil

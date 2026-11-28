@@ -1,5 +1,7 @@
 {
-  "status": "in-process-prototype",
+  "status": "package-validated-awaiting-signed-integration",
+  "packageChecksPassed": true,
+  "wdkPackageVersion": "10.0.26100.6584",
   "liveCrossApplicationValidated": false,
   "rollbackValidated": false,
   "signedPackageAvailable": false,
