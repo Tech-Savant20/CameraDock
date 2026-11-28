@@ -1,0 +1,35 @@
+name: Release
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: read
+jobs:
+  release:
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-dotnet@v6.1.0
+        with:
+          dotnet-version: '10.0.x'
+      - name: Check version
+        shell: pwsh
+        run: |
+          $project = [xml](Get-Content src/CameraDock/CameraDock.csproj -Raw)
+          if ($env:GITHUB_REF_NAME -ne ('v' + $project.Project.PropertyGroup.Version)) { throw 'Tag must match the app version.' }
+      - name: Test and build installer
+        shell: pwsh
+        run: ./scripts/build.ps1 -Installer
+      - name: Verify install and uninstall
+        shell: pwsh
+        run: ./scripts/test-installer.ps1
+      - name: Publish release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $assets = @(Get-ChildItem artifacts/CameraDock-Setup-*-win-x64.exe | ForEach-Object FullName)
+          $assets += @('artifacts/CameraDock-win-x64.zip', 'artifacts/SHA256SUMS.txt')
+          gh release create $env:GITHUB_REF_NAME @assets --verify-tag --title "CameraDock $env:GITHUB_REF_NAME" --notes-file RELEASE_NOTES.md

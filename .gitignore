@@ -1,0 +1,6 @@
+.tools/
+research/
+**/bin/
+**/obj/
+artifacts/
+*.user

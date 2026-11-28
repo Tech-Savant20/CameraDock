@@ -1,0 +1,28 @@
+name: Build and test
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-dotnet@v6.1.0
+        with:
+          dotnet-version: '10.0.x'
+      - name: Test and build installer
+        shell: pwsh
+        run: ./scripts/build.ps1 -Installer
+      - name: Verify install and uninstall
+        shell: pwsh
+        run: ./scripts/test-installer.ps1
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: CameraDock-windows-x64
+          path: |
+            artifacts/CameraDock-Setup-*-win-x64.exe
+            artifacts/CameraDock-win-x64.zip
+            artifacts/SHA256SUMS.txt
