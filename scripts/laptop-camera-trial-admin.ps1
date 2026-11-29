@@ -4,6 +4,11 @@ $taskRoot = [IO.Path]::GetFullPath((Split-Path $PSScriptRoot -Parent))
 $taskAllowedRoot = [IO.Path]::GetFullPath((Join-Path $taskRoot 'artifacts\laptop-test')).TrimEnd('\') + '\'
 $RunDirectory = [IO.Path]::GetFullPath($RunDirectory)
 if (-not ($RunDirectory + '\').StartsWith($taskAllowedRoot,[StringComparison]::OrdinalIgnoreCase)) { throw 'Trial directory must be inside artifacts\laptop-test.' }
+if (-not $RollbackOnly) {
+    $taskPolicy = Get-Content -LiteralPath (Join-Path $taskRoot 'driver\validation.json') -Raw | ConvertFrom-Json
+    if ($taskPolicy.driverChangesAllowed -ne $true) { throw 'CameraDock driver testing is disabled at the user''s request. Original camera drivers must remain unchanged.' }
+    if ($taskPolicy.localTrialsPaused -eq $true) { throw ('Local driver trials are paused. ' + $taskPolicy.pauseReason) }
+}
 if (-not ([Security.Principal.WindowsPrincipal]::new([Security.Principal.WindowsIdentity]::GetCurrent())).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { throw 'The camera trial helper requires administrator elevation.' }
 $taskManifest = Get-Content -LiteralPath (Join-Path $RunDirectory 'trial.json') -Raw | ConvertFrom-Json
 $taskExtensionId = '{230ec79f-f73b-469d-9d6e-47117dd92abf}'

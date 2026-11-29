@@ -1,7 +1,10 @@
 {
-  "status": "live-camera-invalid-pointer-investigation",
+  "status": "original-camera-restored-driver-testing-disabled-by-user",
+  "driverChangesAllowed": false,
+  "originalDriverPackageFilesUnchanged": true,
+  "driverTrialLauncherRemoved": true,
   "localTrialsPaused": true,
-  "pauseReason": "The latest extension failed camera initialization with 0x80004003 (Invalid pointer). The test package was removed and the original camera recovered after a laptop restart. Diagnose the pointer failure before another driver trial.",
+  "pauseReason": "The user requested restoration of the original camera and no changes to original drivers. Driver installation and experimental camera-pipeline changes are disabled. Do not resume driver trials without a new explicit user request.",
   "trialWorkflowCi": "https://github.com/Tech-Savant20/CameraDock/actions/runs/46247962848",
   "redundantDeviceRestartsRemoved": true,
   "trialWorkflowRegressionChecksPassed": true,

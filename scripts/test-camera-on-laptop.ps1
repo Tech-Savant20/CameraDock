@@ -3,6 +3,7 @@ $ErrorActionPreference = 'Stop'
 if (-not $LiveLaptopTest) { throw 'This temporary physical-camera trial requires the explicit -LiveLaptopTest switch. It invokes a UAC-protected helper and always attempts rollback.' }
 $taskRoot = [IO.Path]::GetFullPath((Split-Path $PSScriptRoot -Parent))
 $taskPolicy = Get-Content -LiteralPath (Join-Path $taskRoot 'driver\validation.json') -Raw | ConvertFrom-Json
+if ($taskPolicy.driverChangesAllowed -ne $true) { throw 'CameraDock driver testing is disabled at the user''s request. Original camera drivers must remain unchanged. No camera, certificate, or driver changes were made by this launch.' }
 if ($taskPolicy.localTrialsPaused -eq $true) { throw ('Local driver trials are paused. ' + $taskPolicy.pauseReason + ' No camera, certificate, or driver changes were made by this launch.') }
 $taskRunId = [Guid]::NewGuid().ToString('N')
 $taskRunDirectory = Join-Path $taskRoot ('artifacts\laptop-test\' + $taskRunId)

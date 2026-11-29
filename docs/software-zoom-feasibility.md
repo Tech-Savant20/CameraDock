@@ -2,6 +2,10 @@
 
 The crop/zoom component works in an isolated native test harness, and its package now passes the WDK INF and catalog-generation checks. **Software zoom has not been enabled in the physical camera pipeline.** Receiving apps still get the original camera image. This is an experimental implementation, not a completed zoom-enabled release or a cropped-preview workaround.
 
+**Current user instruction: retain the original camera drivers and stop driver changes.** The original driver and all three processing-chain entries match the pre-trial snapshot, the experimental package/trust/watchdog have been removed, and capture/reopen succeeds after the laptop restart. Driver trials are disabled in `driver/validation.json` and blocked in both the controller and direct administrator helper. The desktop test shortcut has been removed. Do not resume driver installation or camera-pipeline changes without a new explicit user request. The source and driver backups are retained.
+
+Restoration verification compared the published OEM INF and all 14 files in the exported original driver package against the installed original package: every SHA-256 matched. The three original processing chains also retain their `REG_MULTI_SZ` type. This verification performed reads only; no original driver was reinstalled, replaced, removed, or restarted.
+
 ## Implemented
 
 - Native C++ Device MFT DLL, activated by a COM class factory, with the required camera-transform, event, control, allocator, shutdown, and real-time interfaces.
