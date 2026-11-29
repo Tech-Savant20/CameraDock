@@ -126,9 +126,15 @@ public partial class App : System.Windows.Application
                         finally { camera.FrameReady -= OnFrame; await camera.StopPreviewAsync(); }
                     }
                     object? formats = args.Contains("--inspect-formats") ? await camera.InspectFormatsAsync(device.Id) : null;
-                    cameraResults.Add(new { device.Name, State = state, SavedBlurFlags = savedFlags, DefaultSettingsApi = "Read succeeded", PreviewCheck = previewCheck, Formats = formats });
+                    object? softwareZoomTrial = null;
+                    if (args.Contains("--exercise-software-zoom"))
+                    {
+                        try { softwareZoomTrial = await LaptopTrial.Exercise(camera, device.Id); }
+                        catch (Exception ex) { softwareZoomTrial = new { Failed = true, Error = CameraDock.MainWindow.FriendlyError(ex), HResult = $"0x{ex.HResult:X8}" }; }
+                    }
+                    cameraResults.Add(new { device.Name, State = state, SavedBlurFlags = savedFlags, DefaultSettingsApi = "Read succeeded", PreviewCheck = previewCheck, Formats = formats, SoftwareZoomTrial = softwareZoomTrial });
                 }
-                catch (Exception ex) { cameraResults.Add(new { device.Name, Error = CameraDock.MainWindow.FriendlyError(ex) }); }
+                catch (Exception ex) { cameraResults.Add(new { device.Name, Error = CameraDock.MainWindow.FriendlyError(ex), HResult = $"0x{ex.HResult:X8}" }); }
             }
         }
         catch (Exception ex) { cameraResults.Add(new { Error = CameraDock.MainWindow.FriendlyError(ex) }); }

@@ -47,6 +47,35 @@ public:
     STDMETHODIMP ProcessInput(DWORD,IMFSample*,DWORD) override { return E_NOTIMPL; }
     STDMETHODIMP ProcessOutput(DWORD,DWORD,MFT_OUTPUT_DATA_BUFFER*,DWORD*) override { return E_NOTIMPL; }
 };
+// Modern chained camera DMFTs (including the target Lenovo component) can expose
+// IMFDeviceTransform without the optional classic IMFTransform interface.
+class DeviceOnlySource final : public RuntimeClass<RuntimeClassFlags<ClassicCom>,IMFDeviceTransform,IKsControl> {
+public:
+    ComPtr<Source> source=Microsoft::WRL::Make<Source>();
+    STDMETHODIMP GetStreamCount(DWORD* a,DWORD* b) override { return source->GetStreamCount(a,b); }
+    STDMETHODIMP GetStreamIDs(DWORD a,DWORD* b,DWORD c,DWORD* d) override { return source->GetStreamIDs(a,b,c,d); }
+    STDMETHODIMP GetOutputAvailableType(DWORD a,DWORD b,IMFMediaType** c) override { return source->GetOutputAvailableType(a,b,c); }
+    STDMETHODIMP GetOutputStreamAttributes(DWORD a,IMFAttributes** b) override { return source->GetOutputStreamAttributes(a,b); }
+    STDMETHODIMP KsProperty(PKSPROPERTY a,ULONG b,LPVOID c,ULONG d,ULONG* e) override { return source->KsProperty(a,b,c,d,e); }
+    STDMETHODIMP KsMethod(PKSMETHOD a,ULONG b,LPVOID c,ULONG d,ULONG* e) override { return source->KsMethod(a,b,c,d,e); }
+    STDMETHODIMP KsEvent(PKSEVENT a,ULONG b,LPVOID c,ULONG d,ULONG* e) override { return source->KsEvent(a,b,c,d,e); }
+    STDMETHODIMP InitializeTransform(IMFAttributes*) override { return E_NOTIMPL; }
+    STDMETHODIMP GetInputAvailableType(DWORD,DWORD,IMFMediaType**) override { return E_NOTIMPL; }
+    STDMETHODIMP GetInputCurrentType(DWORD,IMFMediaType**) override { return E_NOTIMPL; }
+    STDMETHODIMP GetInputStreamAttributes(DWORD,IMFAttributes**) override { return E_NOTIMPL; }
+    STDMETHODIMP GetOutputCurrentType(DWORD,IMFMediaType**) override { return E_NOTIMPL; }
+    STDMETHODIMP ProcessEvent(DWORD,IMFMediaEvent*) override { return E_NOTIMPL; }
+    STDMETHODIMP ProcessInput(DWORD,IMFSample*,DWORD) override { return E_NOTIMPL; }
+    STDMETHODIMP ProcessMessage(MFT_MESSAGE_TYPE,ULONG_PTR) override { return E_NOTIMPL; }
+    STDMETHODIMP ProcessOutput(DWORD,DWORD,MFT_OUTPUT_DATA_BUFFER*,DWORD*) override { return E_NOTIMPL; }
+    STDMETHODIMP SetInputStreamState(DWORD,IMFMediaType*,DeviceStreamState,DWORD) override { return E_NOTIMPL; }
+    STDMETHODIMP GetInputStreamState(DWORD,DeviceStreamState*) override { return E_NOTIMPL; }
+    STDMETHODIMP SetOutputStreamState(DWORD,IMFMediaType*,DeviceStreamState,DWORD) override { return E_NOTIMPL; }
+    STDMETHODIMP GetOutputStreamState(DWORD,DeviceStreamState*) override { return E_NOTIMPL; }
+    STDMETHODIMP GetInputStreamPreferredState(DWORD,DeviceStreamState*,IMFMediaType**) override { return E_NOTIMPL; }
+    STDMETHODIMP FlushInputStream(DWORD,DWORD) override { return E_NOTIMPL; }
+    STDMETHODIMP FlushOutputStream(DWORD,DWORD) override { return E_NOTIMPL; }
+};
 static void Drain(IMFMediaEventGenerator* events) {
     ComPtr<IMFMediaEvent> e;
     while(events->GetEvent(MF_EVENT_FLAG_NO_WAIT,e.ReleaseAndGetAddressOf())==S_OK) {}
@@ -89,6 +118,20 @@ int main() {
         auto get=reinterpret_cast<HRESULT(__stdcall*)(REFCLSID,REFIID,void**)>(GetProcAddress(dll,"DllGetClassObject"));
         auto canUnload=reinterpret_cast<HRESULT(__stdcall*)()>(GetProcAddress(dll,"DllCanUnloadNow"));
         Require(get&&canUnload,"COM exports missing");
+        {
+            ComPtr<IClassFactory> factory;Check(get(TransformClsid,IID_PPV_ARGS(&factory)));
+            ComPtr<IMFDeviceTransform> transform;Check(factory->CreateInstance(nullptr,IID_PPV_ARGS(&transform)));
+            auto source=Microsoft::WRL::Make<DeviceOnlySource>();
+            ComPtr<IMFTransform> unavailable;
+            Require(source.As(&unavailable)==E_NOINTERFACE,"Regression fixture unexpectedly exposes IMFTransform");
+            ComPtr<IMFAttributes> init;Check(MFCreateAttributes(&init,1));
+            Check(init->SetUnknown(MF_DEVICEMFT_CONNECTED_FILTER_KSCONTROL,static_cast<IMFDeviceTransform*>(source.Get())));
+            std::cout<<"Testing IMFDeviceTransform-only upstream (Lenovo chain contract)\n";
+            Check(transform->InitializeTransform(init.Get()));
+            DWORD inputs=0,outputs=0;Check(transform->GetStreamCount(&inputs,&outputs));
+            Require(inputs==1&&outputs==1,"Device-only upstream streams were not preserved");
+            std::cout<<"PASS chained IMFDeviceTransform-only upstream initializes\n";
+        }
         {
             ComPtr<IClassFactory> factory; Check(get(TransformClsid,IID_PPV_ARGS(&factory)));
             ComPtr<IMFDeviceTransform> transform; Check(factory->CreateInstance(nullptr,IID_PPV_ARGS(&transform)));

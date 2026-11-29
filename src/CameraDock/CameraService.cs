@@ -91,7 +91,13 @@ public sealed class CameraService : ICameraService
         return result.Value is byte[] data ? SoftwareCrop.FromBytes(data) : null;
     }
 
-    public Task SetSoftwareCropAsync(string id, SoftwareCrop crop) => WithCamera(id, capture =>
+    public Task SetSoftwareCropAsync(string id, SoftwareCrop crop) => SetSoftwareCropCoreAsync(id, crop, true);
+
+    // Laptop trials exercise the real device control without leaving a new saved
+    // Windows camera default after the temporary extension has been removed.
+    internal Task SetSoftwareCropForTrialAsync(string id, SoftwareCrop crop) => SetSoftwareCropCoreAsync(id, crop, false);
+
+    private Task SetSoftwareCropCoreAsync(string id, SoftwareCrop crop, bool persist) => WithCamera(id, capture =>
     {
         crop.Validate();
         var controller = capture.VideoDeviceController;
@@ -101,7 +107,7 @@ public sealed class CameraService : ICameraService
         if (result != VideoDeviceControllerSetDevicePropertyStatus.Success)
             throw new InvalidOperationException($"The camera processing extension rejected the crop ({result}). It requires uncompressed NV12, YUY2, or RGB32 video.");
         if (ReadSoftwareCrop(controller) != crop) throw new InvalidOperationException("The extension did not retain the requested crop.");
-        CameraDefaults.SaveCustom(id, SoftwareCrop.PropertySet, 0, payload);
+        if (persist) CameraDefaults.SaveCustom(id, SoftwareCrop.PropertySet, 0, payload);
         return true;
     });
 

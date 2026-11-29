@@ -1,5 +1,6 @@
-; Device-specific experimental package SOURCE. Not signed or installation-tested.
-; Do not ship or install before WDK validation, signing, and rollback testing.
+; Device-specific experimental package SOURCE. Not production signed.
+; First laptop trial failed initialization and rolled back; a regression fix is
+; awaiting a new live trial. Do not ship as a completed zoom-enabled release.
 [Version]
 Signature="$WINDOWS NT$"
 Class=Extension

@@ -37,14 +37,24 @@ STDMETHODIMP Transform::InitializeTransform(IMFAttributes* init) try {
     if(shutdown) return MF_E_SHUTDOWN;
     if(!init) return E_POINTER;
     if(!streams.empty()) return MF_E_INVALIDREQUEST;
-    ComPtr<IMFTransform> source;
-    TRY(init->GetUnknown(MF_DEVICEMFT_CONNECTED_FILTER_KSCONTROL,IID_PPV_ARGS(&source)));
-    TRY(source.As(&upstream));
+    ComPtr<IUnknown> connected;
+    TRY(init->GetUnknown(MF_DEVICEMFT_CONNECTED_FILTER_KSCONTROL,IID_PPV_ARGS(&connected)));
+    TRY(connected.As(&upstream));
+    ComPtr<IMFDeviceTransform> deviceSource;
+    ComPtr<IMFTransform> classicSource;
+    auto sourceResult=connected.As(&deviceSource);
+    if(sourceResult==E_NOINTERFACE) TRY(connected.As(&classicSource));
+    else if(FAILED(sourceResult)) return sourceResult;
+    // Chained OEM DMFTs need not implement IMFTransform. DevProxy and older
+    // sources may implement only IMFTransform, so retain that fallback.
+    auto querySource=[&](auto&& operation) {
+        return deviceSource ? operation(deviceSource.Get()) : operation(classicSource.Get());
+    };
     DWORD inputs=0,outputs=0;
-    TRY(source->GetStreamCount(&inputs,&outputs));
+    TRY(querySource([&](auto source) { return source->GetStreamCount(&inputs,&outputs); }));
     if(outputs==0 || outputs>16) return MF_E_INVALIDSTREAMNUMBER;
     std::vector<DWORD> inIds(inputs),outIds(outputs);
-    auto hr=source->GetStreamIDs(inputs,inIds.data(),outputs,outIds.data());
+    auto hr=querySource([&](auto source) { return source->GetStreamIDs(inputs,inIds.data(),outputs,outIds.data()); });
     if(hr==E_NOTIMPL) for(DWORD i=0;i<outputs;++i) outIds[i]=i;
     else if(FAILED(hr)) return hr;
     std::vector<Stream> created;
@@ -52,11 +62,11 @@ STDMETHODIMP Transform::InitializeTransform(IMFAttributes* init) try {
         Stream s{}; s.id=id;
         TRY(MFCreateAttributes(&s.attributes,8));
         ComPtr<IMFAttributes> upstreamAttributes;
-        if(SUCCEEDED(source->GetOutputStreamAttributes(id,&upstreamAttributes)))
+        if(SUCCEEDED(querySource([&](auto source) { return source->GetOutputStreamAttributes(id,&upstreamAttributes); })))
             TRY(upstreamAttributes->CopyAllItems(s.attributes.Get()));
         for(DWORD i=0;i<256;++i) {
             ComPtr<IMFMediaType> type;
-            hr=source->GetOutputAvailableType(id,i,&type);
+            hr=querySource([&](auto source) { return source->GetOutputAvailableType(id,i,&type); });
             if(hr==MF_E_NO_MORE_TYPES) break;
             if(FAILED(hr)) return hr;
             ComPtr<IMFMediaType> copy;

@@ -52,6 +52,16 @@ Real-camera diagnostics confirmed the formats above, received a live preview fra
 
 ## Gates still open
 
+### Laptop trial on 2026-11-29
+
+The user approved testing on the physical laptop. A temporary, locally test-signed extension was installed through an elevated helper while preserving the three original processing components. A SYSTEM rollback watchdog was registered before installation. No boot-security or signature-enforcement settings were changed.
+
+The package installed successfully as `oem110.inf`, but camera initialization failed with **`0x80004002` / "No such interface supported"** before zoom could be exercised. The helper restored the three original interface chains, removed the test package and temporary machine trust, and restarted the camera. Post-rollback capture delivered a frame, stopped, and reopened successfully. Independent checks confirmed the package, current-user signing identity, machine trust certificates, and rollback task were removed.
+
+An in-process probe of the installed Lenovo component (`LnvDmft64.dll`) confirmed it exposes `IMFDeviceTransform` and `IKsControl` but **does not expose `IMFTransform`**. The extension previously required that optional classic interface during initialization. A device-transform-only upstream regression reproduced the exact failure against the real CameraDock DLL. Initialization now prefers `IMFDeviceTransform` and falls back to `IMFTransform` for legacy sources. The regression, existing native tests, and package checks pass after this change. **The corrected DLL has not yet completed another live laptop trial.**
+
+The desktop **CameraDock Camera Test** shortcut runs `scripts/test-camera-on-laptop.ps1 -LiveLaptopTest -ShowAdminWindow`. It prepares a new signed test copy from the latest built DLL, requires Windows administrator confirmation, backs up the base driver and original chain, runs the diagnostic, and attempts rollback in `finally`. The SYSTEM watchdog provides an additional recovery attempt if the helper hangs. These scripts are experimental, require an explicit local-test switch, and refuse overlapping controller runs. The trial diagnostic does not save camera images or write crop defaults; successful control readback and frame delivery alone are not treated as visual or cross-application verification.
+
 On 2026-11-29, Microsoft WDK package **10.0.26100.6584** was obtained from NuGet and verified with `dotnet nuget verify --all`. A checksum-pinned bootstrap now makes the checks repeatable without installing the WDK system-wide.
 
 | Package test | Result |
@@ -66,7 +76,7 @@ On 2026-11-29, Microsoft WDK package **10.0.26100.6584** was obtained from NuGet
 
 The logs and hash-bound evidence are in `artifacts/infverif-windows.log`, `artifacts/infverif-signing.log`, `artifacts/inf2cat.log`, and `artifacts/driver/wdk-validation.json`. The source summary in `driver/validation.json` is descriptive; the preflight checks the actual evidence and current file hashes. GitHub CI also runs these package checks.
 
-The catalog and native DLL remain **unsigned**. The current session is not elevated, no usable current-user code-signing identity was found, and no isolated Windows driver test environment is configured for this task. Consequently, signed installation, physical-pipeline loading, cross-application zoom, and rollback could not be tested. Catalog generation does not sign a package or establish that Windows will load it. The required binary signing level must also be established for this camera's secure-capture configuration. [Driver package components](https://learn.microsoft.com/en-us/windows-hardware/drivers/install/components-of-a-driver-package), [driver signing options](https://learn.microsoft.com/en-us/windows-hardware/drivers/dashboard/driver-signing-offerings).
+The ordinary generated catalog and native DLL remain **unsigned**; the separate laptop trial creates and removes a short-lived test-signing identity. Local test-package installation and failure rollback have now been exercised. Physical-pipeline initialization with the corrected DLL, visual cropping, cross-application zoom, and rollback after successful streaming remain unverified. Catalog generation does not sign a package or establish that Windows will load it. Production distribution and any additional secure-capture signing requirements remain open. [Driver package components](https://learn.microsoft.com/en-us/windows-hardware/drivers/install/components-of-a-driver-package), [driver signing options](https://learn.microsoft.com/en-us/windows-hardware/drivers/dashboard/driver-signing-offerings).
 
 Before live installation or public distribution:
 
@@ -76,4 +86,4 @@ Before live installation or public distribution:
 4. Verify live default persistence, active-session control, concurrent access, sleep/resume, and disconnect recovery. Test rendering quality and end-to-end performance across the exposed formats.
 5. Verify rollback restores all three OEM/Microsoft components and the original feed, then record evidence in `driver/validation.json`. Only then remove the release gate and build a replacement installer.
 
-No live driver registration, driver installation, camera restart, boot-policy change, or security-setting change was performed for this prototype. The installed/public v1.0.0 application was not replaced. Exam-app compatibility is untested and cannot be inferred from retaining the camera's name or identity.
+The temporary laptop trial did install and remove a camera extension and restart the camera. Temporary certificate trust was removed after testing. No boot-policy or driver-signature-enforcement setting was changed. The installed/public v1.0.0 application was not replaced. Exam-app compatibility is untested and cannot be inferred from retaining the camera's name or identity.

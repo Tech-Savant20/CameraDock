@@ -1,3 +1,4 @@
+param([switch]$ProbeInterfaces)
 $ErrorActionPreference = 'Stop'
 $taskRoot = Split-Path $PSScriptRoot -Parent
 $taskVswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
@@ -23,5 +24,10 @@ try {
         if ($LASTEXITCODE -ne 0) { throw 'Native checks build failed.' }
         & .\CameraDock.NativeChecks.exe | Tee-Object -FilePath (Join-Path $taskOutput 'checks.txt')
         if ($LASTEXITCODE -ne 0) { throw 'Native checks failed.' }
+        if ($ProbeInterfaces) {
+            & $taskCompiler /nologo /std:c++20 /EHsc /W4 /WX /O2 /MT /DWIN32_LEAN_AND_MEAN /DNOMINMAX (Join-Path $taskRoot 'native\InterfaceProbe.cpp') /Fe:CameraDock.InterfaceProbe.exe /link mfplat.lib mf.lib mfuuid.lib ole32.lib ksuser.lib
+            if ($LASTEXITCODE -ne 0) { throw 'Interface probe build failed.' }
+            & .\CameraDock.InterfaceProbe.exe | Tee-Object -FilePath (Join-Path $taskOutput 'oem-interfaces.txt')
+        }
     } finally { Pop-Location }
 } finally { $env:INCLUDE=$taskOldInclude; $env:LIB=$taskOldLib }
