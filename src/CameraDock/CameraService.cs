@@ -54,7 +54,12 @@ public sealed class CameraService : ICameraService
             });
             return capture;
         }
-        catch { capture.Dispose(); throw; }
+        catch (Exception error)
+        {
+            CameraOperation.RecordFailure(error, "Initialize camera (MediaCapture.InitializeAsync)");
+            capture.Dispose();
+            throw;
+        }
     }
 
     // Serialize native calls, and don't hold the device between operations unless preview is open.
@@ -72,14 +77,17 @@ public sealed class CameraService : ICameraService
 
     public Task<CameraState> ReadAsync(string id) => WithCamera(id, capture =>
     {
-        var controller = capture.VideoDeviceController;
-        var blur = ReadBlur(controller);
-        if (blur.Supported && previewId != id && CameraDefaults.ReadBlurFlags(id) is ulong saved)
+        var controller = CameraOperation.Run("Get video device controller", () => capture.VideoDeviceController);
+        var blur = CameraOperation.Run("Read background blur capability", () => ReadBlur(controller));
+        if (blur.Supported && previewId != id && CameraOperation.Run("Read saved background blur", () => CameraDefaults.ReadBlurFlags(id)) is ulong saved)
             blur = blur with { Enabled = (saved & 1) != 0, Flags = saved };
-        var softwareCrop = ReadSoftwareCrop(controller);
-        if (softwareCrop != null && previewId != id && CameraDefaults.ReadCustom(id, SoftwareCrop.PropertySet, 0) is byte[] savedCrop)
-            softwareCrop = SoftwareCrop.FromBytes(savedCrop);
-        return new CameraState(blur, Range(controller.Zoom), Range(controller.Pan), Range(controller.Tilt), softwareCrop);
+        var softwareCrop = CameraOperation.Run("Read CameraDock software zoom property", () => ReadSoftwareCrop(controller));
+        if (softwareCrop != null && previewId != id && CameraOperation.Run("Read saved software zoom", () => CameraDefaults.ReadCustom(id, SoftwareCrop.PropertySet, 0)) is byte[] savedCrop)
+            softwareCrop = CameraOperation.Run("Decode saved software zoom", () => SoftwareCrop.FromBytes(savedCrop));
+        return new CameraState(blur,
+            CameraOperation.Run("Read hardware zoom capability", () => Range(controller.Zoom)),
+            CameraOperation.Run("Read hardware pan capability", () => Range(controller.Pan)),
+            CameraOperation.Run("Read hardware tilt capability", () => Range(controller.Tilt)), softwareCrop);
     });
 
     private static SoftwareCrop? ReadSoftwareCrop(VideoDeviceController controller)

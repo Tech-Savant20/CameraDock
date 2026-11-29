@@ -12,6 +12,8 @@
   "signedPackageAvailable": false,
   "testSignedLaptopInstallAttempted": true,
   "lastLaptopTrialError": "0x80004003 (Invalid pointer before zoom could run)",
+  "diagnosticFailureContextAvailable": true,
+  "pointerFailureReproducedOffline": false,
   "latestTrialConfigurationRestored": true,
   "latestRemovalRequiresReboot": true,
   "cameraRecoveredAfterLatestRemoval": true,

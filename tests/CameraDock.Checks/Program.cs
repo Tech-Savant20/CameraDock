@@ -18,6 +18,24 @@ void Throws<T>(Action action) where T : Exception
     throw new Exception("Expected " + typeof(T).Name);
 }
 
+Check("Camera failures retain their failing operation, original HRESULT, and exception", () =>
+{
+    var original = new System.Runtime.InteropServices.COMException("Invalid pointer", unchecked((int)0x80004003));
+    try
+    {
+        CameraOperation.Run<int>("Read software zoom", () => throw original);
+        throw new Exception("Expected camera failure");
+    }
+    catch (System.Runtime.InteropServices.COMException error)
+    {
+        Equal(true, ReferenceEquals(original, error));
+        Equal(unchecked((int)0x80004003), error.HResult);
+        Equal("Read software zoom", CameraOperation.FailedAt(error));
+        CameraOperation.RecordFailure(error, "Read camera");
+        Equal("Read software zoom", CameraOperation.FailedAt(error));
+    }
+});
+
 Check("Clamp hardware ranges and snap steps relative to minimum", () =>
 {
     var range = new ControlRange(true, 3, 23, 5);

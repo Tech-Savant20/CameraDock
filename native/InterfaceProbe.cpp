@@ -26,6 +26,16 @@ int wmain() {
         ComPtr<IUnknown> object;hr=factory->CreateInstance(nullptr,IID_PPV_ARGS(&object));Result("CreateInstance",hr);if(FAILED(hr))continue;
         ComPtr<IMFTransform> classic;Result("IMFTransform",object.As(&classic));
         ComPtr<IMFDeviceTransform> device;Result("IMFDeviceTransform",object.As(&device));
+        if(device) {
+            DWORD inputs=0,outputs=0;
+            hr=device->GetStreamCount(&inputs,&outputs);Result("GetStreamCount before initialization",hr);
+            if(SUCCEEDED(hr) && inputs<=16 && outputs<=16) {
+                std::cout<<"Streams before initialization: input="<<inputs<<", output="<<outputs<<"\n";
+                std::vector<DWORD> inIds(inputs ? inputs : 1),outIds(outputs ? outputs : 1);
+                Result("GetStreamIDs with non-null arrays",device->GetStreamIDs(inputs,inIds.data(),outputs,outIds.data()));
+                if(inputs==0) Result("GetStreamIDs with null zero-input array",device->GetStreamIDs(0,nullptr,outputs,outIds.data()));
+            }
+        }
         ComPtr<IKsControl> control;Result("IKsControl",object.As(&control));
         ComPtr<IMFMediaEventGenerator> events;Result("IMFMediaEventGenerator",object.As(&events));
         ComPtr<IMFShutdown> shutdown;Result("IMFShutdown",object.As(&shutdown));
