@@ -2,6 +2,8 @@ param([switch]$LiveLaptopTest, [switch]$ShowAdminWindow)
 $ErrorActionPreference = 'Stop'
 if (-not $LiveLaptopTest) { throw 'This temporary physical-camera trial requires the explicit -LiveLaptopTest switch. It invokes a UAC-protected helper and always attempts rollback.' }
 $taskRoot = [IO.Path]::GetFullPath((Split-Path $PSScriptRoot -Parent))
+$taskPolicy = Get-Content -LiteralPath (Join-Path $taskRoot 'driver\validation.json') -Raw | ConvertFrom-Json
+if ($taskPolicy.localTrialsPaused -eq $true) { throw 'Local driver trials are paused because the camera repeatedly requires a reboot before testing. The test workflow must be corrected before another installation. No camera, certificate, or driver changes were made.' }
 $taskRunId = [Guid]::NewGuid().ToString('N')
 $taskRunDirectory = Join-Path $taskRoot ('artifacts\laptop-test\' + $taskRunId)
 New-Item -ItemType Directory -Force -Path $taskRunDirectory | Out-Null
@@ -10,6 +12,20 @@ $taskTrialMutex = [Threading.Mutex]::new($true,'Local\CameraDock-LaptopCameraTri
 if (-not $taskFirstTrial) { $taskTrialMutex.Dispose(); throw 'Another laptop camera trial is already active. Finish or cancel it before starting another.' }
 $taskCertificate = $null
 try {
+    # Refuse another driver trial while the original camera already needs reboot
+    # or cannot stream. This runs without elevation and before creating a signer.
+    $taskBaseline = Join-Path $taskRunDirectory 'baseline-camera.json'
+    $taskApp = Join-Path $taskRoot 'src\CameraDock\bin\x64\Release\net10.0-windows10.0.26100.0\CameraDock.dll'
+    $taskDotnet = Join-Path $taskRoot '.tools\dotnet\dotnet.exe'
+    $taskBaselineArguments = @(('"' + $taskApp + '"'),'--diagnose','--verify-preview','--output',('"' + $taskBaseline + '"'))
+    $taskBaselineProcess = Start-Process -FilePath $taskDotnet -ArgumentList $taskBaselineArguments -WindowStyle Hidden -PassThru
+    if (-not $taskBaselineProcess.WaitForExit(45000)) { $taskBaselineProcess.Kill(); throw 'Original camera health check timed out; no driver changes were made.' }
+    if (-not (Test-Path -LiteralPath $taskBaseline)) { throw 'Original camera health check failed; no driver changes were made.' }
+    $taskBaselineReport = Get-Content -LiteralPath $taskBaseline -Raw | ConvertFrom-Json
+    $taskBaselineCamera = @($taskBaselineReport.Cameras | Where-Object Name -eq 'Integrated Camera')
+    if ($taskBaselineCamera.Count -ne 1 -or $taskBaselineCamera[0].PreviewCheck -notlike 'Received a live frame*') {
+        throw 'The original camera is not ready for a trial. If Windows reports reboot required, save your work and restart the laptop first. No certificate or driver changes were made.'
+    }
     $taskTools = & (Join-Path $PSScriptRoot 'setup-wdk-tools.ps1')
     $taskSignTool = Get-ChildItem (Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10\bin') -Recurse -Filter signtool.exe | Where-Object FullName -Match '\\x64\\' | Sort-Object FullName -Descending | Select-Object -First 1 -ExpandProperty FullName
     if (-not $taskSignTool) { throw 'SignTool is required.' }

@@ -11,6 +11,7 @@ $taskClsid = '{26677DD4-C577-4F7A-851E-87D19AD9D178}'
 $taskSnapshotPath = Join-Path $RunDirectory 'backup.json'
 $taskResultPath = Join-Path $RunDirectory 'result.json'
 $taskLogPath = Join-Path $RunDirectory 'admin.log'
+$script:taskRebootRequired = Test-Path -LiteralPath (Join-Path $RunDirectory 'reboot-required.flag')
 function Log([string]$Message) { Add-Content -LiteralPath $taskLogPath -Value ((Get-Date -Format o) + ' ' + $Message) }
 function PublishedPackages {
     foreach ($taskInf in (Get-ChildItem "$env:windir\INF" -Filter 'oem*.inf')) {
@@ -22,6 +23,12 @@ function Pnp([string[]]$Arguments) {
     $taskText = & "$env:windir\System32\pnputil.exe" @Arguments 2>&1
     $taskExit = $LASTEXITCODE
     $taskText | ForEach-Object { Log ([string]$_) }
+    if ($taskExit -eq 3010) {
+        $script:taskRebootRequired = $true
+        [IO.File]::WriteAllText((Join-Path $RunDirectory 'reboot-required.flag'),'Windows accepted the operation and requires a full system restart.')
+        Log 'Operation accepted; system reboot required. Further device restarts will be skipped.'
+        return
+    }
     if ($taskExit -ne 0) { throw "PnPUtil failed with exit code $taskExit. See admin.log." }
 }
 function Probe([string]$Name,[switch]$Exercise) {
@@ -65,14 +72,14 @@ function RestoreCamera {
         }
         # Restoring the chain and restarting the exact device releases our DLL
         # before package removal. No base/OEM driver is deleted or force-removed.
-        try { Pnp -Arguments @('/restart-device',[string]$taskBackup.InstanceId) } catch { $taskErrors.Add($_.Exception.Message) }
+        if (-not $script:taskRebootRequired) { try { Pnp -Arguments @('/restart-device',[string]$taskBackup.InstanceId) } catch { $taskErrors.Add($_.Exception.Message) } }
         foreach ($taskPublished in @(PublishedPackages)) {
             try {
                 if ($taskPublished -notmatch '^oem\d+\.inf$') { throw 'Unexpected published INF name.' }
                 Pnp -Arguments @('/delete-driver',$taskPublished,'/uninstall')
             } catch { $taskErrors.Add($_.Exception.Message) }
         }
-        try { Pnp -Arguments @('/restart-device',[string]$taskBackup.InstanceId) } catch { $taskErrors.Add($_.Exception.Message) }
+        if (-not $script:taskRebootRequired) { try { Pnp -Arguments @('/restart-device',[string]$taskBackup.InstanceId) } catch { $taskErrors.Add($_.Exception.Message) } }
         foreach ($taskInterface in $taskBackup.Interfaces) {
             try {
                 $taskAfter = (Get-ItemProperty -LiteralPath ('HKLM:\' + $taskInterface.RegistryPath)).CameraDeviceMftCLSIDChain
@@ -82,12 +89,12 @@ function RestoreCamera {
     }
     try { RemoveTrialTrust } catch { $taskErrors.Add($_.Exception.Message) }
     if ($taskManifest.WatchdogTaskName) { Unregister-ScheduledTask -TaskName $taskManifest.WatchdogTaskName -Confirm:$false -ErrorAction SilentlyContinue }
-    $taskRestored = $taskErrors.Count -eq 0 -and @(PublishedPackages).Count -eq 0
-    [pscustomobject]@{ Restored=$taskRestored; Errors=@($taskErrors); Timestamp=[DateTimeOffset]::Now.ToString('o') } | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $RunDirectory 'rollback.json') -Encoding UTF8
-    if (-not $taskRestored) { throw 'Automatic restoration was incomplete; see rollback.json and the exported driver backup.' }
+    $taskConfigurationRestored = $taskErrors.Count -eq 0 -and @(PublishedPackages).Count -eq 0
+    [pscustomobject]@{ Restored=($taskConfigurationRestored -and -not $script:taskRebootRequired); ConfigurationRestored=$taskConfigurationRestored; RebootRequired=$script:taskRebootRequired; Errors=@($taskErrors); Timestamp=[DateTimeOffset]::Now.ToString('o') } | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $RunDirectory 'rollback.json') -Encoding UTF8
+    if (-not $taskConfigurationRestored) { throw 'Automatic configuration restoration was incomplete; see rollback.json and the exported driver backup.' }
 }
 if ($RollbackOnly) { RestoreCamera; exit }
-$taskResult = [ordered]@{ TrialStarted=[DateTimeOffset]::Now.ToString('o'); Installed=$false; ZoomControlAndFrameDeliveryPassed=$false; VisualCropVerified=$false; CrossApplicationVerified=$false; Restored=$false; Error=$null }
+$taskResult = [ordered]@{ TrialStarted=[DateTimeOffset]::Now.ToString('o'); Installed=$false; ZoomControlAndFrameDeliveryPassed=$false; VisualCropVerified=$false; CrossApplicationVerified=$false; Restored=$false; RebootRequired=$false; Error=$null }
 try {
     foreach ($taskFile in $taskManifest.Files) {
         if ($taskFile.Name -notin @('CameraDock.Extension.inf','CameraDock.Extension.cat','CameraDock.Transform.dll','test-certificate.cer')) { throw 'Unexpected trial file.' }
@@ -134,8 +141,10 @@ try {
     }
     Pnp -Arguments @('/add-driver',(Join-Path $RunDirectory 'CameraDock.Extension.inf'),'/install')
     $taskResult.Installed = $true
+    if ($script:taskRebootRequired) { throw 'Windows accepted installation but requires a system restart. The trial will remove the extension and restore configuration; restart before checking camera health.' }
     if (Test-Path -LiteralPath (Join-Path $RunDirectory 'rollback.json')) { throw 'Watchdog has already restored the camera.' }
     Pnp -Arguments @('/restart-device',$taskDevice.InstanceId)
+    if ($script:taskRebootRequired) { throw 'Windows requires a system restart. The zoom test was not run; restart after the temporary extension is removed.' }
     $taskProbe = Probe 'live-camera.json' -Exercise
     $taskActual = @($taskProbe.Cameras | Where-Object { $null -ne $_.State.SoftwareCrop })
     if ($taskActual.Count -ne 1 -or $taskActual[0].SoftwareZoomTrial.Failed -eq $true -or $null -eq $taskActual[0].SoftwareZoomTrial.Frames) { throw 'The physical camera did not deliver frames through the CameraDock zoom extension. See live-camera.json.' }
@@ -145,7 +154,8 @@ try {
     Log $_.Exception.ToString()
     Get-WinEvent -FilterHashtable @{ LogName='Microsoft-Windows-CodeIntegrity/Operational'; StartTime=(Get-Date).AddMinutes(-10) } -ErrorAction SilentlyContinue | Where-Object Message -Match 'CameraDock' | Select-Object TimeCreated,Id,Message | ConvertTo-Json -Depth 3 | Set-Content -LiteralPath (Join-Path $RunDirectory 'code-integrity-events.json') -Encoding UTF8
 } finally {
-    try { RestoreCamera; $taskResult.Restored=$true } catch { $taskResult.Error = [string]$taskResult.Error + ' ROLLBACK: ' + $_.Exception.Message }
-    try { $null = Probe 'after-rollback-camera.json' } catch { Log ('Post-rollback diagnostic: ' + $_.Exception.Message) }
+    try { RestoreCamera; $taskRollback = Get-Content -LiteralPath (Join-Path $RunDirectory 'rollback.json') -Raw | ConvertFrom-Json; $taskResult.Restored=$taskRollback.Restored } catch { $taskResult.Error = [string]$taskResult.Error + ' ROLLBACK: ' + $_.Exception.Message }
+    $taskResult.RebootRequired=$script:taskRebootRequired
+    if (-not $script:taskRebootRequired) { try { $null = Probe 'after-rollback-camera.json' } catch { Log ('Post-rollback diagnostic: ' + $_.Exception.Message) } }
     $taskResult | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $taskResultPath -Encoding UTF8
 }

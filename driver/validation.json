@@ -1,12 +1,15 @@
 {
-  "status": "upstream-interface-fixed-awaiting-laptop-retest",
+  "status": "local-trials-paused-device-restart-requires-reboot",
+  "localTrialsPaused": true,
+  "pauseReason": "Repeated reboot-required result before zoom testing. Investigate the camera restart lifecycle before another live installation.",
   "packageChecksPassed": true,
   "wdkPackageVersion": "10.0.26100.6584",
   "liveCrossApplicationValidated": false,
   "rollbackValidated": false,
   "signedPackageAvailable": false,
   "testSignedLaptopInstallAttempted": true,
-  "lastLaptopTrialError": "0x80004002 (E_NOINTERFACE)",
+  "lastLaptopTrialError": "3010 (reboot required before zoom test)",
+  "cameraRecoveredAfterLatestRemoval": true,
   "failedInstallationRollbackValidated": true,
   "dmftOnlyUpstreamRegressionFixed": true,
   "report": "docs/software-zoom-feasibility.md"
