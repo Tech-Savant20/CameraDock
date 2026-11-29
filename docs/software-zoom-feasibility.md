@@ -72,6 +72,8 @@ Follow-up investigation found a concrete workflow error in the existing logs. Se
 
 `tests/CameraDock.PowerShellChecks/TrialWorkflow.Tests.ps1` failed against the previous helper with three redundant restart calls, then passed after removal. It also exercises the real PnP wrapper against a fake native-command boundary to check success, reboot-required success, and actual failure without touching a device. CI now runs these checks. This corrects the demonstrated redundant-restart bug; the revised live workflow and the native zoom feature still need a controlled laptop test. No service was stopped, driver installed, or reboot requested during this investigation.
 
+The corrected workflow, native harness, WDK checks, application build, and installer checks subsequently passed on a [clean Windows CI runner](https://github.com/Tech-Savant20/CameraDock/actions/runs/46247962848). The local desktop launcher has been re-enabled for one controlled trial using the corrected workflow. That readiness is not a live zoom pass: receiving-app behavior, visual cropping, and full working-path rollback remain unverified, and the public release gate is still closed.
+
 On 2026-11-29, Microsoft WDK package **10.0.26100.6584** was obtained from NuGet and verified with `dotnet nuget verify --all`. A checksum-pinned bootstrap now makes the checks repeatable without installing the WDK system-wide.
 
 | Package test | Result |

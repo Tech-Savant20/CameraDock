@@ -1,7 +1,8 @@
 {
-  "status": "redundant-device-restarts-removed-awaiting-workflow-validation",
-  "localTrialsPaused": true,
-  "pauseReason": "Clean-runner validation of the corrected package-install/probe/package-remove workflow is pending.",
+  "status": "workflow-validated-ready-for-controlled-laptop-retest",
+  "localTrialsPaused": false,
+  "pauseReason": null,
+  "trialWorkflowCi": "https://github.com/Tech-Savant20/CameraDock/actions/runs/46247962848",
   "redundantDeviceRestartsRemoved": true,
   "trialWorkflowRegressionChecksPassed": true,
   "packageChecksPassed": true,
