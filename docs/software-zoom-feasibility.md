@@ -78,6 +78,8 @@ The subsequent trial at 15:07 on 2026-11-29 installed the package successfully a
 
 Rollback restored all three original interface chains, deleted the test package, and removed the temporary certificates and watchdog. Package removal returned **3010**, and independent checks at 15:09 and 15:11 still reported **`0xC00D7167` / "We need to reboot the machine"**. Configuration cleanup succeeded, but camera runtime recovery has not yet been confirmed for this latest trial. A laptop restart is required by the current camera check. Local trials are paused again, including after a restart, pending diagnosis of the pointer failure. Do not repeat installation as a diagnostic substitute.
 
+After the laptop restarted at 16:56 on 2026-11-29, the 16:59 recovery diagnostic received a live frame, stopped preview, and reopened the original camera successfully. Independent checks confirmed all three original chains, no remaining trial package, no temporary signing/trust certificates, and no watchdog task. The original camera has recovered. Local trials remain paused because recovery does not resolve the extension's pointer failure; software zoom is still unverified.
+
 On 2026-11-29, Microsoft WDK package **10.0.26100.6584** was obtained from NuGet and verified with `dotnet nuget verify --all`. A checksum-pinned bootstrap now makes the checks repeatable without installing the WDK system-wide.
 
 | Package test | Result |
