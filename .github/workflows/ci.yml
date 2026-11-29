@@ -14,6 +14,9 @@ jobs:
         with:
           dotnet-version: '10.0.x'
       # The user-mode DLL is tested in process without registration or driver changes.
+      - name: Laptop trial workflow checks (no real device operations)
+        shell: pwsh
+        run: ./tests/CameraDock.PowerShellChecks/TrialWorkflow.Tests.ps1
       - name: Native crop and Device MFT harness
         shell: pwsh
         run: ./scripts/build-native.ps1

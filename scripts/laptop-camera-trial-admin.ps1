@@ -70,16 +70,15 @@ function RestoreCamera {
                 } finally { $taskKey.Dispose() }
             } catch { $taskErrors.Add($_.Exception.Message) }
         }
-        # Restoring the chain and restarting the exact device releases our DLL
-        # before package removal. No base/OEM driver is deleted or force-removed.
-        if (-not $script:taskRebootRequired) { try { Pnp -Arguments @('/restart-device',[string]$taskBackup.InstanceId) } catch { $taskErrors.Add($_.Exception.Message) } }
+        # Package removal owns device reconfiguration. Extra restart-device calls
+        # raced CameraMonitor and caused outstanding-open vetoes on this laptop.
+        # No base/OEM driver is deleted or force-removed.
         foreach ($taskPublished in @(PublishedPackages)) {
             try {
                 if ($taskPublished -notmatch '^oem\d+\.inf$') { throw 'Unexpected published INF name.' }
                 Pnp -Arguments @('/delete-driver',$taskPublished,'/uninstall')
             } catch { $taskErrors.Add($_.Exception.Message) }
         }
-        if (-not $script:taskRebootRequired) { try { Pnp -Arguments @('/restart-device',[string]$taskBackup.InstanceId) } catch { $taskErrors.Add($_.Exception.Message) } }
         foreach ($taskInterface in $taskBackup.Interfaces) {
             try {
                 $taskAfter = (Get-ItemProperty -LiteralPath ('HKLM:\' + $taskInterface.RegistryPath)).CameraDeviceMftCLSIDChain
@@ -143,8 +142,8 @@ try {
     $taskResult.Installed = $true
     if ($script:taskRebootRequired) { throw 'Windows accepted installation but requires a system restart. The trial will remove the extension and restore configuration; restart before checking camera health.' }
     if (Test-Path -LiteralPath (Join-Path $RunDirectory 'rollback.json')) { throw 'Watchdog has already restored the camera.' }
-    Pnp -Arguments @('/restart-device',$taskDevice.InstanceId)
-    if ($script:taskRebootRequired) { throw 'Windows requires a system restart. The zoom test was not run; restart after the temporary extension is removed.' }
+    # /add-driver /install already reconfigured the camera. Use its result and
+    # probe directly; a second forced restart can be vetoed by CameraMonitor.
     $taskProbe = Probe 'live-camera.json' -Exercise
     $taskActual = @($taskProbe.Cameras | Where-Object { $null -ne $_.State.SoftwareCrop })
     if ($taskActual.Count -ne 1 -or $taskActual[0].SoftwareZoomTrial.Failed -eq $true -or $null -eq $taskActual[0].SoftwareZoomTrial.Frames) { throw 'The physical camera did not deliver frames through the CameraDock zoom extension. See live-camera.json.' }

@@ -1,7 +1,9 @@
 {
-  "status": "local-trials-paused-device-restart-requires-reboot",
+  "status": "redundant-device-restarts-removed-awaiting-workflow-validation",
   "localTrialsPaused": true,
-  "pauseReason": "Repeated reboot-required result before zoom testing. Investigate the camera restart lifecycle before another live installation.",
+  "pauseReason": "Clean-runner validation of the corrected package-install/probe/package-remove workflow is pending.",
+  "redundantDeviceRestartsRemoved": true,
+  "trialWorkflowRegressionChecksPassed": true,
   "packageChecksPassed": true,
   "wdkPackageVersion": "10.0.26100.6584",
   "liveCrossApplicationValidated": false,

@@ -68,6 +68,10 @@ The latest trial restored configuration with no recorded cleanup errors, removed
 
 Before resuming local trials, investigate whether capture/device lifetime is preventing an in-place restart and design a bounded recovery-tested restart/resume path if needed. Do not enable the launcher solely because the laptop has rebooted or the normal camera is healthy. The native interface fix remains covered by regression tests; its live behavior is still unverified.
 
+Follow-up investigation found a concrete workflow error in the existing logs. SetupAPI recorded that each package installation had **already restarted the device successfully**. The helper then explicitly ran `/restart-device` again. Kernel-PnP event 225 identified the `CameraMonitor` service host as vetoing that extra restart because it held an outstanding device handle. The explicit restart after install and both explicit restarts around uninstall have now been removed. Package installation/removal own reconfiguration; the helper consumes their return values directly and still handles a genuine installer-requested reboot without claiming the camera is operational.
+
+`tests/CameraDock.PowerShellChecks/TrialWorkflow.Tests.ps1` failed against the previous helper with three redundant restart calls, then passed after removal. It also exercises the real PnP wrapper against a fake native-command boundary to check success, reboot-required success, and actual failure without touching a device. CI now runs these checks. This corrects the demonstrated redundant-restart bug; the revised live workflow and the native zoom feature still need a controlled laptop test. No service was stopped, driver installed, or reboot requested during this investigation.
+
 On 2026-11-29, Microsoft WDK package **10.0.26100.6584** was obtained from NuGet and verified with `dotnet nuget verify --all`. A checksum-pinned bootstrap now makes the checks repeatable without installing the WDK system-wide.
 
 | Package test | Result |
