@@ -5,5 +5,5 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
   </PropertyGroup>
-  <ItemGroup><Compile Include="../../src/CameraDock/Models.cs" Link="Models.cs" /></ItemGroup>
+  <ItemGroup><Compile Include="../../src/CameraDock/Models.cs" Link="Models.cs" /><Compile Include="../../src/CameraDock/SoftwareCrop.cs" Link="SoftwareCrop.cs" /><Compile Include="../../src/CameraDock/CameraOperation.cs" Link="CameraOperation.cs" /></ItemGroup>
 </Project>

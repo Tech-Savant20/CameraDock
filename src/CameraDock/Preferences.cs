@@ -13,6 +13,7 @@ public sealed class Preferences
     public Preferences(string filePath) { this.filePath = filePath; }
     public string? CameraId { get; set; }
     public string? MicrophoneId { get; set; }
+    public Dictionary<string, SoftwareCrop> Crops { get; set; } = new();
     public static Preferences Load()
     {
         try { return JsonSerializer.Deserialize<Preferences>(File.ReadAllText(DefaultPath)) ?? new(); }

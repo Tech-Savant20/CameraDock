@@ -36,7 +36,15 @@ internal static unsafe class CameraDefaults
         }
     }
 
-    public static ulong? ReadBlurFlags(string deviceId) => WithDefaults<ulong?>(deviceId, (_, collection) =>
+    public static ulong? ReadBlurFlags(string deviceId)
+    {
+        var data = ReadCustom(deviceId, CameraProperty.ExtendedSet, CameraProperty.BackgroundSegmentation);
+        if (data == null) return null;
+        if (data.Length < 32) throw new InvalidDataException("The stored blur default is incomplete.");
+        return System.Buffers.Binary.BinaryPrimitives.ReadUInt64LittleEndian(data.AsSpan(16));
+    }
+
+    public static byte[]? ReadCustom(string deviceId, Guid propertySet, uint propertyId) => WithDefaults<byte[]?>(deviceId, (_, collection) =>
     {
         uint count = ((delegate* unmanaged[Stdcall]<nint, uint>)Slot(collection, 33))(collection);
         for (uint i = 0; i < count; i++)
@@ -52,10 +60,12 @@ internal static unsafe class CameraDefaults
                 try
                 {
                     if (controlSize < 24 || control == 0) continue;
-                    if (*(Guid*)control == CameraProperty.ExtendedSet && *(uint*)(control + 16) == CameraProperty.BackgroundSegmentation)
+                    if (*(Guid*)control == propertySet && *(uint*)(control + 16) == propertyId)
                     {
-                        if (dataSize < 32 || data == 0) throw new InvalidDataException("The stored blur default is incomplete.");
-                        return *(ulong*)(data + 16);
+                        if (dataSize > 1024 * 1024 || data == 0) throw new InvalidDataException("The stored camera default is invalid.");
+                        var bytes = new byte[dataSize];
+                        Marshal.Copy(data, bytes, 0, bytes.Length);
+                        return bytes;
                     }
                 }
                 finally { Check(((delegate* unmanaged[Stdcall]<nint, int>)Slot(defaults, 6))(defaults)); }
@@ -67,25 +77,44 @@ internal static unsafe class CameraDefaults
 
     public static void SaveBlur(string deviceId, ulong flags)
     {
+        SavePayload(deviceId, CameraProperty.ExtendedSet, CameraProperty.BackgroundSegmentation, CameraProperty.BlurPayload(flags), true);
+        if (ReadBlurFlags(deviceId) != flags) throw new InvalidOperationException("Windows did not retain the requested blur default.");
+    }
+
+    public static void SaveCustom(string deviceId, Guid propertySet, uint propertyId, byte[] payload)
+    {
+        SavePayload(deviceId, propertySet, propertyId, payload, false);
+        var saved = ReadCustom(deviceId, propertySet, propertyId);
+        if (saved == null || !saved.AsSpan().SequenceEqual(payload)) throw new InvalidOperationException("Windows did not retain the requested camera default.");
+    }
+
+    private static void SavePayload(string deviceId, Guid propertySet, uint propertyId, byte[] payload, bool extended) =>
         WithDefaults(deviceId, (manager, collection) =>
         {
             nint defaults = 0;
             try
             {
-            // IMFAttributes has 30 methods after IUnknown. Extended defaults are slot 35.
-            Check(((delegate* unmanaged[Stdcall]<nint, int, uint, uint, uint, nint*, int>)Slot(collection, 35))(
-                collection, 1, CameraProperty.BackgroundSegmentation, uint.MaxValue, 40, &defaults));
+            // IMFAttributes has 30 methods after IUnknown. Extended and custom
+            // defaults are slots 35 and 36 respectively in mfidl.h.
+            if (extended)
+                Check(((delegate* unmanaged[Stdcall]<nint, int, uint, uint, uint, nint*, int>)Slot(collection, 35))(
+                    collection, 1, propertyId, uint.MaxValue, checked((uint)payload.Length), &defaults));
+            else
+            {
+                Guid set = propertySet;
+                Check(((delegate* unmanaged[Stdcall]<nint, int, Guid*, uint, uint, uint, nint*, int>)Slot(collection, 36))(
+                    collection, 1, &set, propertyId, 24, checked((uint)payload.Length), &defaults));
+            }
             nint control = 0, data = 0;
             uint controlSize = 0, dataSize = 0;
             Check(((delegate* unmanaged[Stdcall]<nint, nint*, uint*, nint*, uint*, int>)Slot(defaults, 5))(
                 defaults, &control, &controlSize, &data, &dataSize));
             try
             {
-                if (controlSize < 24 || dataSize < 40 || control == 0 || data == 0)
+                if (controlSize < 24 || dataSize < payload.Length || control == 0 || data == 0)
                     throw new InvalidDataException("Windows returned an incomplete camera default buffer.");
-                var property = CameraProperty.Request(CameraProperty.ExtendedSet, CameraProperty.BackgroundSegmentation, 2);
+                var property = CameraProperty.Request(propertySet, propertyId, 2);
                 Marshal.Copy(property, 0, control, property.Length);
-                var payload = CameraProperty.BlurPayload(flags);
                 Marshal.Copy(payload, 0, data, payload.Length);
             }
             finally { Check(((delegate* unmanaged[Stdcall]<nint, int>)Slot(defaults, 6))(defaults)); }
@@ -94,8 +123,6 @@ internal static unsafe class CameraDefaults
             }
             finally { Release(defaults); }
         });
-        if (ReadBlurFlags(deviceId) != flags) throw new InvalidOperationException("Windows did not retain the requested blur default.");
-    }
 
     private static nint Slot(nint instance, int index) => (*(nint**)instance)[index];
     private static void Release(nint instance) { if (instance != 0) Marshal.Release(instance); }

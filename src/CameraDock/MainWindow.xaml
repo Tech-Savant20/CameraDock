@@ -30,7 +30,15 @@
        <TextBlock x:Name="BlurDescription" Text="Select a camera to check supported effects." Foreground="{StaticResource Muted}" Margin="0,8,0,0"/>
       </StackPanel>
      </Border>
-     <TextBlock Text="FRAMING" Foreground="{StaticResource Muted}" FontSize="11" FontWeight="SemiBold"/>
+     <Border Background="#222C3F" CornerRadius="12" Padding="14" Margin="0,0,0,12">
+      <StackPanel>
+       <TextBlock Text="Software zoom · experimental" FontWeight="SemiBold" FontSize="15"/>
+       <TextBlock x:Name="SoftwareZoomDescription" Text="Checking CameraDock processing extension…" Foreground="{StaticResource Muted}" Margin="0,8,0,0"/>
+       <Slider x:Name="SoftwareZoom" Minimum="1" Maximum="4" Value="1" TickFrequency="0.1" IsEnabled="False" AutomationProperties.Name="Software camera zoom" ValueChanged="SoftwareZoomChanged"/>
+       <Button x:Name="ResetSoftwareZoom" Content="Reset to full frame" IsEnabled="False" Click="ResetSoftwareZoomClicked" HorizontalAlignment="Left"/>
+      </StackPanel>
+     </Border>
+     <TextBlock Text="HARDWARE FRAMING" Foreground="{StaticResource Muted}" FontSize="11" FontWeight="SemiBold"/>
      <TextBlock x:Name="FramingDescription" Text="Hardware zoom and pan, where supported." Foreground="{StaticResource Muted}" Margin="0,6,0,4"/>
      <StackPanel x:Name="FramingControls" Visibility="Collapsed">
       <TextBlock Text="Zoom"/><Slider x:Name="Zoom" Tag="Zoom" AutomationProperties.Name="Camera zoom" IsEnabled="False" ValueChanged="FramingChanged"/>
@@ -42,7 +50,7 @@
       <Button x:Name="PreviewButton" Content="Open preview" Click="PreviewClicked" IsEnabled="False"/>
      </WrapPanel>
      <Border x:Name="PreviewPanel" Visibility="Collapsed" Background="#0C1019" CornerRadius="10" Margin="0,0,0,12" ClipToBounds="True">
-      <Grid Height="190"><Image x:Name="PreviewImage" Stretch="Uniform" AutomationProperties.Name="Live camera preview"/><TextBlock x:Name="PreviewLabel" Text="Starting camera…" HorizontalAlignment="Center" VerticalAlignment="Center"/></Grid>
+      <Grid Height="190"><Image x:Name="PreviewImage" Stretch="Uniform" AutomationProperties.Name="Live camera preview" MouseLeftButtonDown="CropDragStart" MouseMove="CropDragMove" MouseLeftButtonUp="CropDragEnd"/><TextBlock x:Name="PreviewLabel" Text="Starting camera…" HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False"/></Grid>
      </Border>
      <WrapPanel Margin="0,0,0,20"><Button Content="Camera settings" Click="CameraSettingsClicked"/><Button x:Name="RefreshButton" Content="Refresh" Click="RefreshClicked"/></WrapPanel>
      <TextBlock Text="MICROPHONE" FontWeight="SemiBold" Foreground="{StaticResource Muted}" FontSize="11"/>

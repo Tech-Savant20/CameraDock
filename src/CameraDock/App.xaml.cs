@@ -29,7 +29,9 @@ public partial class App : System.Windows.Application
             Shutdown();
             return;
         }
-        instance = new Mutex(true, "Local\\CameraDock-" + Environment.UserName, out bool first);
+        bool smoke = e.Args.Contains("--smoke-test");
+        bool first = true;
+        if (!smoke) instance = new Mutex(true, "Local\\CameraDock-" + Environment.UserName, out first);
         if (!first)
         {
             PostMessage(new nint(0xffff), ShowMessage, 0, 0);
@@ -102,30 +104,50 @@ public partial class App : System.Windows.Application
         {
             foreach (var device in await camera.EnumerateAsync())
             {
+                string operation = "Read camera capabilities";
                 try
                 {
                     var state = await camera.ReadAsync(device.Id);
+                    operation = "Read saved background blur defaults";
                     ulong? savedFlags = await Task.Run(() => CameraDefaults.ReadBlurFlags(device.Id));
                     string previewCheck = "Not requested";
+                    object? previewFailure = null;
                     if (args.Contains("--verify-preview"))
                     {
+                        operation = "Verify live preview";
+                        string previewOperation = "Start preview";
                         var frame = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
                         void OnFrame(System.Windows.Media.Imaging.BitmapSource _) => frame.TrySetResult();
                         camera.FrameReady += OnFrame;
                         try
                         {
                             await camera.StartPreviewAsync(device.Id);
+                            previewOperation = "Wait for preview frame";
                             await frame.Task.WaitAsync(TimeSpan.FromSeconds(10));
+                            previewOperation = "Stop preview";
                             await camera.StopPreviewAsync();
+                            previewOperation = "Reopen camera after preview";
                             await camera.ReadAsync(device.Id);
                             previewCheck = "Received a live frame, stopped preview, and reopened the camera successfully.";
                         }
-                        catch (Exception ex) { previewCheck = "FAILED: " + CameraDock.MainWindow.FriendlyError(ex); }
+                        catch (Exception ex)
+                        {
+                            previewCheck = "FAILED: " + CameraDock.MainWindow.FriendlyError(ex);
+                            previewFailure = new { FailedAt = CameraOperation.FailedAt(ex) ?? previewOperation, HResult = $"0x{ex.HResult:X8}", Detail = ex.ToString() };
+                        }
                         finally { camera.FrameReady -= OnFrame; await camera.StopPreviewAsync(); }
                     }
-                    cameraResults.Add(new { device.Name, State = state, SavedBlurFlags = savedFlags, DefaultSettingsApi = "Read succeeded", PreviewCheck = previewCheck });
+                    operation = "Inspect camera formats";
+                    object? formats = args.Contains("--inspect-formats") ? await camera.InspectFormatsAsync(device.Id) : null;
+                    object? softwareZoomTrial = null;
+                    if (args.Contains("--exercise-software-zoom"))
+                    {
+                        try { softwareZoomTrial = await LaptopTrial.Exercise(camera, device.Id); }
+                        catch (Exception ex) { softwareZoomTrial = new { Failed = true, Error = CameraDock.MainWindow.FriendlyError(ex), HResult = $"0x{ex.HResult:X8}", FailedAt = CameraOperation.FailedAt(ex) ?? "Exercise software zoom", Detail = ex.ToString() }; }
+                    }
+                    cameraResults.Add(new { device.Name, State = state, SavedBlurFlags = savedFlags, DefaultSettingsApi = "Read succeeded", PreviewCheck = previewCheck, PreviewFailure = previewFailure, Formats = formats, SoftwareZoomTrial = softwareZoomTrial });
                 }
-                catch (Exception ex) { cameraResults.Add(new { device.Name, Error = CameraDock.MainWindow.FriendlyError(ex) }); }
+                catch (Exception ex) { cameraResults.Add(new { device.Name, Error = CameraDock.MainWindow.FriendlyError(ex), HResult = $"0x{ex.HResult:X8}", FailedAt = CameraOperation.FailedAt(ex) ?? operation, Detail = ex.ToString() }); }
             }
         }
         catch (Exception ex) { cameraResults.Add(new { Error = CameraDock.MainWindow.FriendlyError(ex) }); }

@@ -16,6 +16,7 @@ public interface ICameraService : IAsyncDisposable
     Task<CameraState> ReadAsync(string id);
     Task SetBlurAsync(string id, bool enabled);
     Task SetControlAsync(string id, string control, double value);
+    Task SetSoftwareCropAsync(string id, SoftwareCrop crop);
     Task ResetFramingAsync(string id);
     Task StartPreviewAsync(string id);
     Task StopPreviewAsync();
@@ -53,7 +54,12 @@ public sealed class CameraService : ICameraService
             });
             return capture;
         }
-        catch { capture.Dispose(); throw; }
+        catch (Exception error)
+        {
+            CameraOperation.RecordFailure(error, "Initialize camera (MediaCapture.InitializeAsync)");
+            capture.Dispose();
+            throw;
+        }
     }
 
     // Serialize native calls, and don't hold the device between operations unless preview is open.
@@ -71,12 +77,54 @@ public sealed class CameraService : ICameraService
 
     public Task<CameraState> ReadAsync(string id) => WithCamera(id, capture =>
     {
-        var controller = capture.VideoDeviceController;
-        var blur = ReadBlur(controller);
-        if (blur.Supported && previewId != id && CameraDefaults.ReadBlurFlags(id) is ulong saved)
+        var controller = CameraOperation.Run("Get video device controller", () => capture.VideoDeviceController);
+        var blur = CameraOperation.Run("Read background blur capability", () => ReadBlur(controller));
+        if (blur.Supported && previewId != id && CameraOperation.Run("Read saved background blur", () => CameraDefaults.ReadBlurFlags(id)) is ulong saved)
             blur = blur with { Enabled = (saved & 1) != 0, Flags = saved };
-        return new CameraState(blur, Range(controller.Zoom), Range(controller.Pan), Range(controller.Tilt));
+        var softwareCrop = CameraOperation.Run("Read CameraDock software zoom property", () => ReadSoftwareCrop(controller));
+        if (softwareCrop != null && previewId != id && CameraOperation.Run("Read saved software zoom", () => CameraDefaults.ReadCustom(id, SoftwareCrop.PropertySet, 0)) is byte[] savedCrop)
+            softwareCrop = CameraOperation.Run("Decode saved software zoom", () => SoftwareCrop.FromBytes(savedCrop));
+        return new CameraState(blur,
+            CameraOperation.Run("Read hardware zoom capability", () => Range(controller.Zoom)),
+            CameraOperation.Run("Read hardware pan capability", () => Range(controller.Pan)),
+            CameraOperation.Run("Read hardware tilt capability", () => Range(controller.Tilt)), softwareCrop);
     });
+
+    private static SoftwareCrop? ReadSoftwareCrop(VideoDeviceController controller)
+    {
+        var result = controller.GetDevicePropertyByExtendedId(CameraProperty.Request(SoftwareCrop.PropertySet, 0, 1), 24);
+        if (result.Status == VideoDeviceControllerGetDevicePropertyStatus.NotSupported) return null;
+        if (result.Status != VideoDeviceControllerGetDevicePropertyStatus.Success)
+            throw new InvalidOperationException($"Could not query CameraDock software zoom ({result.Status}).");
+        return result.Value is byte[] data ? SoftwareCrop.FromBytes(data) : null;
+    }
+
+    public Task SetSoftwareCropAsync(string id, SoftwareCrop crop) => SetSoftwareCropCoreAsync(id, crop, true);
+
+    // Laptop trials exercise the real device control without leaving a new saved
+    // Windows camera default after the temporary extension has been removed.
+    internal Task SetSoftwareCropForTrialAsync(string id, SoftwareCrop crop) => SetSoftwareCropCoreAsync(id, crop, false);
+
+    private Task SetSoftwareCropCoreAsync(string id, SoftwareCrop crop, bool persist) => WithCamera(id, capture =>
+    {
+        crop.Validate();
+        var controller = capture.VideoDeviceController;
+        if (ReadSoftwareCrop(controller) == null) throw new NotSupportedException("The CameraDock driver extension is not installed on this camera.");
+        var payload = crop.ToBytes();
+        var result = controller.SetDevicePropertyByExtendedId(CameraProperty.Request(SoftwareCrop.PropertySet, 0, 2), payload);
+        if (result != VideoDeviceControllerSetDevicePropertyStatus.Success)
+            throw new InvalidOperationException($"The camera processing extension rejected the crop ({result}). It requires uncompressed NV12, YUY2, or RGB32 video.");
+        if (ReadSoftwareCrop(controller) != crop) throw new InvalidOperationException("The extension did not retain the requested crop.");
+        if (persist) CameraDefaults.SaveCustom(id, SoftwareCrop.PropertySet, 0, payload);
+        return true;
+    });
+
+    public Task<object> InspectFormatsAsync(string id) => WithCamera<object>(id, capture =>
+        capture.FrameSources.Values.Select(source => new
+        {
+            Stream = source.Info.MediaStreamType.ToString(), Kind = source.Info.SourceKind.ToString(),
+            Formats = source.SupportedFormats.Select(f => new { f.Subtype, f.VideoFormat.Width, f.VideoFormat.Height, Fps = (double)f.FrameRate.Numerator / f.FrameRate.Denominator }).ToArray()
+        }).ToArray());
 
     private static ControlRange Range(MediaDeviceControl control)
     {

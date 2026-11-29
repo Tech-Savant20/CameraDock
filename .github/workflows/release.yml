@@ -19,6 +19,14 @@ jobs:
         run: |
           $project = [xml](Get-Content src/CameraDock/CameraDock.csproj -Raw)
           if ($env:GITHUB_REF_NAME -ne ('v' + $project.Project.PropertyGroup.Version)) { throw 'Tag must match the app version.' }
+      - name: Check original-camera validation gate
+        shell: pwsh
+        run: |
+          $validation = Get-Content driver/validation.json -Raw | ConvertFrom-Json
+          if (-not $validation.liveCrossApplicationValidated -or -not $validation.rollbackValidated) { throw 'The software zoom prototype has not passed signed live-camera integration and rollback validation. Do not publish it as a completed zoom release.' }
+      - name: Native crop and Device MFT harness
+        shell: pwsh
+        run: ./scripts/build-native.ps1
       - name: Test and build installer
         shell: pwsh
         run: ./scripts/build.ps1 -Installer
