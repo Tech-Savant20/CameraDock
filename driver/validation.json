@@ -1,7 +1,7 @@
 {
-  "status": "workflow-validated-ready-for-controlled-laptop-retest",
-  "localTrialsPaused": false,
-  "pauseReason": null,
+  "status": "live-camera-invalid-pointer-investigation",
+  "localTrialsPaused": true,
+  "pauseReason": "The latest extension failed camera initialization with 0x80004003 (Invalid pointer). The test package was removed, but a fresh camera check still reports 0xC00D7167 (system restart required). Diagnose the pointer failure before another driver trial.",
   "trialWorkflowCi": "https://github.com/Tech-Savant20/CameraDock/actions/runs/46247962848",
   "redundantDeviceRestartsRemoved": true,
   "trialWorkflowRegressionChecksPassed": true,
@@ -11,8 +11,10 @@
   "rollbackValidated": false,
   "signedPackageAvailable": false,
   "testSignedLaptopInstallAttempted": true,
-  "lastLaptopTrialError": "3010 (reboot required before zoom test)",
-  "cameraRecoveredAfterLatestRemoval": true,
+  "lastLaptopTrialError": "0x80004003 (Invalid pointer before zoom could run)",
+  "latestTrialConfigurationRestored": true,
+  "latestRemovalRequiresReboot": true,
+  "cameraRecoveredAfterLatestRemoval": false,
   "failedInstallationRollbackValidated": true,
   "dmftOnlyUpstreamRegressionFixed": true,
   "report": "docs/software-zoom-feasibility.md"
